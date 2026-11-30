@@ -1,0 +1,1401 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><title>LUMI — 플레이어</title><style>@charset "UTF-8";
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --subtle: #f7f7f5;
+  --line-strong: #cbcdc9;
+  --track: #a2adb9;
+  --accent-soft: #fff3dc;
+  --accent-ink: #845000;
+  --surface: #ffffff;
+  --border: #e2e3df;
+  --text: #20221f;
+  --muted: #626760;
+  --orange: #ffa007;
+  font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  font-size: 16px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+button, select { color: inherit; }
+button { cursor: pointer; transition: background .18s, color .18s, border-color .18s, transform .18s; }
+button:disabled { cursor: not-allowed; opacity: .38; }
+button:not(:disabled):active { transform: translateY(1px); }
+:where(button, a, input, select, [tabindex], summary):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 4px; }
+svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+[hidden] { display: none !important; }
+.icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+h1, h2, p { margin-top: 0; }
+h1 { margin: 0; font-size: clamp(27px, 3vw, 38px); font-weight: 700; letter-spacing: -.055em; line-height: 1.2; }
+h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.4px; }
+.muted { color: var(--muted); }
+.app-shell { min-height: 100vh; }
+.site-header { border-bottom: 1px solid var(--border); }
+.header-content { max-width: 1360px; min-height: 66px; margin: 0 auto; padding: 0 40px; display: flex; align-items: center; gap: 42px; }
+.header-content nav { display: flex; align-self: stretch; align-items: stretch; gap: 25px; }
+.header-actions { display: flex; justify-content: flex-end; margin-left: auto; }
+.header-actions .button { min-height: 38px; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; font-size: 24px; line-height: 1; letter-spacing: -.075em; font-weight: 800; }
+.nav-item { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 1px; border: 0; background: transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.nav-item svg { width: 16px; height: 16px; }
+.nav-item:hover { color: var(--text); }
+.nav-item.active { color: var(--text); font-weight: 650; }
+.nav-item.active::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--orange); }
+.nav-count { font-size: 11px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.workspace { width: 100%; }
+main { width: 100%; max-width: 1360px; margin: 0 auto; padding: 48px 40px 56px; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 34px; }
+main:has(#player-view:not([hidden])) .page-heading { margin: 0; }
+.connection-status,
+main:has(#player-view:not([hidden])) #page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.button { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.button svg { width: 16px; height: 16px; }
+.primary { background: var(--text); color: #fff; }
+.primary:hover:not(:disabled) { background: #3b4039; }
+.secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+.secondary:hover:not(:disabled) { background: var(--subtle); border-color: var(--line-strong); }
+.full { width: 100%; }
+.player-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(246px, 286px);
+  grid-template-areas: "player chat" "settings chat" "library chat";
+  gap: 26px 42px;
+  align-items: start;
+}
+.player-card { grid-area: player; min-width: 0; background: var(--surface); }
+.player-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 13px 0 10px; }
+body:not(.has-video) .player-meta { display: none; }
+.file-heading { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+.file-heading > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-indicator { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #666872; }
+.has-video .file-indicator { background: var(--orange); }
+.pill { flex-shrink: 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.stage-shell { position: relative; overflow: hidden; border-radius: 5px; background: var(--surface); }
+.stage { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 310px; display: flex; overflow: hidden; isolation: isolate; border-radius: 5px; background: #090a0c; }
+.dropzone { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; flex-direction: column; padding: clamp(24px, 6vw, 72px); border: 1px solid var(--border); border-top: 2px solid var(--line-strong); border-radius: inherit; background: var(--subtle); transition: background .18s, border-color .18s; cursor: pointer; }
+.dropzone:hover { border-top-color: var(--orange); background: #f3f3ee; }
+.dropzone:focus-visible { outline-offset: -5px; }
+.dropzone.dragover { border-color: var(--orange); background: var(--accent-soft); }
+.empty-art { width: 30px; height: 30px; margin-bottom: 14px; color: var(--muted); }
+.empty-art svg { width: 28px; height: 28px; }
+.dropzone h2 { margin-bottom: 21px; font-size: clamp(21px, 3vw, 32px); font-weight: 600; letter-spacing: -.045em; line-height: 1.2; }
+.dropzone .button { min-height: 38px; padding: 0 12px; font-size: 12px; }
+.format-hint { margin-top: 14px; font-size: 11px; color: var(--muted); }
+.video-pane { position: relative; width: 100%; height: 100%; min-width: 0; background: #08090a; overflow: hidden; }
+.video-pane video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stage.compare-mode .video-pane { width: 50%; }
+.stage.compare-mode #main-pane { border-right: 1px solid #42434a; }
+.video-label { position: absolute; top: 14px; left: 14px; padding: 6px 10px; background: #141519d9; color: #fff; backdrop-filter: blur(12px); border: 1px solid #ffffff17; border-radius: 6px; font-size: 11px; z-index: 3; pointer-events: none; }
+.video-label.result-label { color: #ffc46b; }
+.center-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 60px; height: 60px; border: 1px solid #ffffff30; border-radius: 50%; display: grid; place-items: center; background: #15171bb3; backdrop-filter: blur(6px); color: white; z-index: 3; }
+.center-play:not(:disabled):active { transform: translate(-50%,-50%) scale(.95); }
+.center-play svg { width: 29px; height: 29px; margin-left: 3px; }
+.stage:not(.compare-mode) .center-play { top: calc((100% - var(--controls-height, 0px)) / 2); }
+.mask-layer { position: absolute; pointer-events: none; z-index: 2; }
+.mask-region { position: absolute; background: black; pointer-events: none; }
+.skip-caption {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: max(20%, calc(var(--controls-height, 58px) + 9px));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 84%;
+  max-height: 38%;
+  overflow: auto;
+  padding: 8px 13px;
+  border-radius: 4px;
+  background: #121412ef;
+  color: #fff;
+  font-size: clamp(13px, 1.35vw, 16px);
+  line-height: 1.45;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.skip-action {
+  position: absolute; z-index: 5; right: 10px;
+  bottom: calc(var(--controls-height, 58px) + 9px);
+  display: grid; max-width: min(200px, 58%); overflow: hidden; padding: 0;
+  border: 1px solid #ffffff4a; border-radius: 5px;
+  color: #fff; background: #151715eb; font-size: 12px; font-weight: 600; text-align: left;
+}
+.skip-action-warning { display: grid; gap: 2px; padding: 6px 9px; line-height: 1.35; }
+.skip-warning-risk { color: #ffcf83; overflow-wrap: anywhere; }
+.skip-warning-time { color: #fff; font-size: 11px; }
+.skip-action-label { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-height: 29px; padding: 0 9px; border-top: 1px solid #ffffff36; }
+.skip-action-label > span { font-size: 18px; line-height: 1; }
+.skip-action:hover { background: #343934; }
+.skip-action:focus-visible { outline-color: #fff; outline-offset: 2px; }
+body.subtitle-small .skip-caption { font-size: 12px; }
+body.subtitle-large .skip-caption { font-size: clamp(15px, 1.75vw, 21px); }
+.upload-progress { position: absolute; bottom: 18px; left: 18px; right: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 13px 15px; z-index: 4; font-size: 12px; }
+.upload-progress > div { width: 100%; height: 3px; border-radius: 2px; overflow: hidden; background: var(--border); }
+.upload-progress i { display: block; width: 0; height: 100%; background: var(--orange); transition: width .15s; }
+.transport {
+  position: absolute;
+  z-index: 6;
+  inset: auto 0 0;
+  padding: 16px 12px 7px;
+  background: linear-gradient(to top, #101210f5, #101210cf 65%, #10121000);
+  --track: #ffffff75;
+  transition: opacity .18s ease;
+}
+body:not(.has-video) .transport { display: none; }
+@media (hover: hover) and (min-width: 601px) {
+  .stage-shell.is-playing:not(:hover):not(:focus-within) .transport { opacity: 0; pointer-events: none; }
+  .stage-shell.is-playing:not(:hover):not(:focus-within) .risk-timeline-mark { pointer-events: none; }
+}
+.transport .icon-button { color: #fff; }
+.transport .icon-button:hover:not(:disabled) { background: #ffffff22; color: #fff; }
+.transport .icon-button[aria-pressed=true] { background: #ffffff25; color: #ffd18a; }
+.transport .time { color: #fff; }
+.transport .time > span:nth-child(n+2) { color: #e3e3df; }
+.transport .control-divider { background: #ffffff55; }
+.transport #speed { color: #fff; }
+.transport #speed option { color: #fff; background: #20221f; }
+.transport-row { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; gap: 8px; }
+.transport-group { display: flex; align-items: center; gap: 6px; }
+.icon-button { width: 32px; height: 32px; padding: 6px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-decoration: none; flex-shrink: 0; }
+.icon-button svg { width: 18px; height: 18px; }
+.icon-button:hover:not(:disabled) { background: var(--subtle); color: var(--text); }
+.icon-button[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-soft); }
+.time { display: flex; gap: 6px; white-space: nowrap; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+.time > span:nth-child(n+2) { color: var(--muted); }
+.control-divider { width: 1px; height: 13px; background: var(--border); margin: 0 5px; }
+input[type=range] { appearance: none; height: 3px; border-radius: 3px; background: var(--track); cursor: pointer; margin: 0; accent-color: var(--orange); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border: 1px solid var(--accent-ink); border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 3px var(--accent-soft); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 1px solid var(--accent-ink); border-radius: 50%; background: var(--orange); }
+input[type=range]:disabled { opacity: .35; cursor: not-allowed; }
+.seek { width: 100%; display: block; }
+.seek-wrap { position: relative; }
+.seek-wrap:has(.risk-timeline:not([hidden])) { padding-bottom: 16px; }
+.risk-timeline { position: absolute; inset: 5px 6px auto; height: 14px; pointer-events: none; }
+.risk-timeline-mark {
+  position: absolute; top: 0; height: 100%; min-width: 5px; padding: 0;
+  border: 0; border-radius: 2px; background: transparent; pointer-events: auto;
+}
+.risk-timeline-mark::before {
+  content: ""; position: absolute; inset: 3px 0 auto; height: 5px;
+  border-radius: 2px; background: #ff776b;
+}
+.risk-timeline-mark:hover::before, .risk-timeline-mark:focus-visible::before { background: #ffaaa2; }
+.risk-timeline-mark:focus-visible { outline-offset: 0; }
+.risk-timeline-status { margin: 0 0 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.risk-timeline-status.has-detections { color: #96302b; }
+.risk-timeline-tooltip {
+  position: absolute; z-index: 5; bottom: calc(100% + 8px); transform: translateX(-50%);
+  width: max-content; max-width: min(265px, 100%); padding: 6px 8px; border-radius: 4px;
+  background: #20221f; color: #fff; font-size: 11px; white-space: pre-line; pointer-events: none;
+}
+.volume { width: 53px; }
+#speed { appearance: none; border: 0; background: none; padding: 5px; min-width: 36px; font-size: 11px; cursor: pointer; color: var(--muted); }
+#speed option { background: var(--surface); }
+.view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-height: 44px; border-top: 1px solid var(--border); }
+.result-status { color: var(--muted); font-size: 11px; }
+.segmented { display: flex; align-self: stretch; gap: 14px; }
+.segmented button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 5px 1px 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.segmented button.selected { border-bottom-color: var(--orange); color: var(--text); font-weight: 650; }
+.download-link { color: var(--accent-ink); }
+.wide-button { margin-left: auto; }
+.library-section { grid-area: library; min-width: 0; padding-top: 19px; border-top: 1px solid var(--border); }
+.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.section-heading h2 { font-size: 17px; }
+.section-heading h2 span { margin-left: 7px; font-size: 11px; color: var(--muted); font-weight: 400; }
+.text-button { padding: 5px 0 5px 8px; border: 0; background: none; color: var(--muted); font-size: 12px; }
+.text-button:hover { color: var(--text); }
+.video-library { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.library-empty { grid-column: 1 / -1; min-height: 42px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.library-empty svg { width: 18px; height: 18px; color: var(--muted); }
+.video-entry { position: relative; display: grid; min-width: 0; }
+.video-delete {
+  position: absolute; z-index: 1; top: 7px; right: 7px;
+  width: 28px; height: 28px; padding: 6px;
+  color: #fff; background: #171917c9;
+}
+.video-delete svg { width: 15px; height: 15px; }
+.video-delete:hover:not(:disabled) { color: #fff; background: #96302b; }
+.video-delete:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) {
+  .video-delete { width: 34px; height: 34px; }
+}
+.video-tile { width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; background: var(--surface); text-align: left; color: var(--text); min-width: 0; }
+.video-tile:hover { transform: translateY(-2px); border-color: #efc579; }
+.video-tile.current { border-color: #efc579; }
+.tile-cover { aspect-ratio: 16 / 8.5; background: var(--subtle); position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tile-cover video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tile-cover svg { width: 30px; height: 30px; }
+.tile-badge { position: absolute; bottom: 8px; left: 9px; padding: 4px 6px; border-radius: 4px; background: #111318ce; color: #dddfe7; font-size: 9px; letter-spacing: .5px; }
+.tile-info { padding: 12px; }
+.tile-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.tile-info small { display: block; margin-top: 6px; font-size: 10px; color: var(--muted); }
+.settings-panel { grid-area: settings; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+.settings-panel .panel-heading, .settings-panel .tasks-section { grid-column: 1 / -1; }
+.chatbot-panel { grid-area: chat; min-width: 0; min-height: 200px; padding-left: 26px; border-left: 1px solid var(--border); }
+.chat-log { min-height: 128px; max-height: 380px; overflow-y: auto; overflow-wrap: anywhere; padding: 15px 3px 6px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; }
+#chat-intro { color: var(--muted); margin-bottom: 10px; }
+.chat-turn { margin: 0 0 14px; }
+.chat-question { width: fit-content; max-width: 90%; margin-left: auto; white-space: pre-wrap; padding: 7px 10px; border-radius: 7px; background: var(--subtle); }
+.chat-reply p { white-space: pre-wrap; margin: 0; }
+.chat-reply .chat-sources-title { margin-top: 10px; font-size: 12px; font-weight: 650; }
+.chat-reply ul { margin: 4px 0 0; padding-left: 19px; font-size: 12px; }
+.chat-reply li + li { margin-top: 4px; }
+.chat-source-page { display: block; color: var(--muted); font-size: 11px; }
+.chat-reply a { color: var(--accent-ink); text-underline-offset: 2px; }
+.chat-form { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.analysis-mode { min-width: 0; margin: 12px 0; padding: 0; border: 0; }
+.analysis-mode legend { padding: 0; font-size: 12px; font-weight: 650; }
+.analysis-mode label { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 12px; cursor: pointer; }
+.analysis-mode input { margin: 0; accent-color: var(--accent-ink); }
+.analysis-mode:disabled label { color: var(--muted); cursor: default; }
+.analysis-hazard-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.analysis-hazard-group legend { padding: 0 0 5px; font-size: 13px; font-weight: 650; }
+.analysis-hazard-options { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.analysis-hazard-option { display: inline-flex; align-items: center; gap: 5px; min-height: 27px; font-size: 12px; cursor: pointer; }
+.analysis-hazard-option input { margin: 0; width: 14px; height: 14px; accent-color: var(--accent-ink); }
+.analysis-hazard-option:has(input:disabled) { color: var(--muted); cursor: default; }
+.chat-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+.chat-status { margin: 0; color: var(--muted); font-size: 12px; }
+.chat-status:empty { display: none; }
+.panel-heading { padding: 0 0 17px; }
+.panel-heading h2 { font-size: 16px; font-weight: 650; }
+.setting-section { padding: 18px 0; border-top: 1px solid var(--border); min-width: 0; }
+.setting-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; font-size: 13px; font-weight: 600; color: var(--text); }
+.mini-button { width: 26px; height: 26px; padding: 3px; display: grid; place-items: center; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.mini-button:hover { color: var(--accent-ink); border-color: #efc579; }
+.mini-button svg { width: 14px; height: 14px; }
+.model-select-wrap { position: relative; display: flex; align-items: center; height: 40px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); }
+.model-select-wrap > svg:first-child { position: absolute; left: 12px; width: 17px; height: 17px; color: var(--muted); pointer-events: none; }
+.model-select-wrap select { appearance: none; width: 100%; height: 100%; border: 0; border-radius: 9px; background: transparent; padding: 0 30px 0 38px; font-size: 12px; text-overflow: ellipsis; cursor: pointer; }
+.model-select-wrap option { background: var(--surface); }
+.select-chevron { position: absolute; right: 10px; width: 13px; height: 13px; color: var(--muted); pointer-events: none; }
+.model-meta { margin: 9px 0 14px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--muted); font-size: 11px; }
+.soft-badge { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.soft-badge.ready { color: var(--accent-ink); }
+.setting-section .button { height: 39px; font-size: 12px; }
+.size-buttons { display: flex; gap: 2px; }
+.size-buttons button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 4px 6px; font-size: 11px; color: var(--muted); }
+.size-buttons .selected { border-bottom-color: var(--line-strong); color: var(--text); font-weight: 650; }
+.tasks-section { padding-bottom: 23px; }
+#job-count { font-size: 10px; font-weight: 400; }
+.jobs-empty { display: flex; align-items: center; gap: 8px; padding: 4px 0 2px; color: var(--muted); font-size: 10px; }
+.jobs-empty svg { width: 14px; height: 14px; }
+.jobs-list { display: flex; flex-direction: column; gap: 13px; max-height: 200px; overflow: auto; }
+.job-item { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.job-icon { width: 17px; height: 17px; color: var(--muted); }
+.job-icon svg { width: 17px; height: 17px; }
+.job-icon.complete { color: #246347; }
+.job-icon.failed { color: #ad3c31; }
+.job-item strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 500; }
+.job-item small { display: block; margin-top: 5px; font-size: 10px; color: var(--muted); }
+.job-progress { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.job-progress progress { display: block; flex: 1 1 48px; min-width: 26px; height: 6px; accent-color: var(--accent-ink); }
+.job-progress-value, .job-progress-time { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.job-progress-value { flex: none; width: 28px; text-align: right; }
+.job-progress-time { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.job-item button { border: 0; background: none; padding: 5px; color: var(--accent-ink); font-size: 10px; }
+.spinner { width: 13px; height: 13px; border: 1.5px solid var(--line-strong); border-top-color: var(--orange); border-radius: 50%; animation: spin 1s linear infinite; }
+.full-library-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px; }
+.full-library-grid .library-empty { min-height: 270px; }
+.full-library-grid .tile-info { padding: 15px; }
+.full-library-grid .tile-title { font-size: 13px; }
+.wide-view .player-layout { grid-template-areas: "player player" "settings chat" "library chat"; }
+.wide-view .stage { max-height: 75vh; }
+dialog { padding: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); width: min(480px,calc(100% - 32px)); max-height: 85vh; box-shadow: 0 24px 64px #1b202826; }
+dialog::backdrop { background: #1b20284d; backdrop-filter: blur(5px); }
+dialog form { padding: 27px; }
+.dialog-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.dialog-heading h2 { font-size: 22px; letter-spacing: -.7px; }
+.model-list { display: flex; flex-direction: column; gap: 9px; max-height: 190px; overflow: auto; }
+.model-row { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle); }
+.model-row.chosen { border-color: #efc579; background: var(--accent-soft); }
+.model-row svg { width: 18px; height: 18px; color: var(--accent-ink); }
+.model-row-info { min-width: 0; }
+.model-row strong { display: block; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-row small { display: block; font-size: 10px; color: var(--muted); margin-top: 5px; }
+.model-row button { margin-left: auto; flex-shrink: 0; white-space: nowrap; font-size: 11px; color: var(--accent-ink); border: 1px solid #efc579; background: var(--accent-soft); border-radius: 6px; padding: 6px 8px; }
+.model-drop { margin-top: 20px; padding: 27px 16px; display: flex; align-items: center; flex-direction: column; border: 1px dashed var(--border); border-radius: 12px; background: var(--subtle); cursor: pointer; }
+.model-drop:hover, .model-drop.dragover { border-color: var(--orange); background: var(--accent-soft); }
+.model-drop-icon { width: 39px; height: 39px; display: grid; place-items: center; margin-bottom: 14px; background: var(--accent-soft); color: var(--accent-ink); border-radius: 11px; }
+.model-drop-icon svg { width: 18px; height: 18px; }
+.model-drop strong { max-width: 100%; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model-drop > span:last-child { margin-top: 10px; font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+.field-label { display: block; margin: 20px 0 9px; font-size: 12px; color: var(--muted); }
+.text-input { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 11px 12px; font-size: 13px; }
+.text-input::placeholder { color: var(--muted); }
+.advanced-settings { margin-top: 18px; }
+.advanced-settings summary { display: flex; justify-content: space-between; align-items: center; list-style: none; font-size: 11px; color: var(--muted); cursor: pointer; }
+.advanced-settings summary svg { width: 13px; height: 13px; }
+.advanced-settings[open] summary svg { transform: rotate(180deg); }
+.advanced-settings .field-label { margin-top: 15px; }
+.dialog-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 25px; gap: 12px; }
+.dialog-actions > span { color: var(--accent-ink); font-size: 11px; }
+.toast-stack { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 9px; z-index: 100; width: max-content; max-width: calc(100vw - 30px); }
+.toast { max-width: 500px; padding: 13px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 5px 25px #1b20281a; font-size: 12px; animation: appear .2s ease; }
+.toast.error { border-color: #a36157; }
+.stage-shell:fullscreen { display: flex; flex-direction: column; justify-content: center; border-radius: 0; background: #060709; }
+.stage-shell:fullscreen .stage { flex: 1; aspect-ratio: auto; min-height: 0; max-height: none; }
+.stage-shell:fullscreen .transport { padding: 18px 25px; }
+.stage-shell:fullscreen video { height: 100%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+.has-video .stage { min-height: 0; }
+.stage-shell:fullscreen .stage { border-radius: 0; }
+.wide-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.primary:disabled { background: #eeefec; color: var(--muted); opacity: 1; }
+.model-select-wrap:has(select:disabled) { opacity: .68; }
+.model-select-wrap:has(select:disabled) + .model-meta { display: none; }
+.model-select-wrap:has(select:disabled) ~ #analyze { margin-top: 13px; }
+select:disabled { cursor: not-allowed; }
+
+@media (max-width: 1120px) {
+  main, .header-content { padding-inline: 30px; }
+  .player-layout { grid-template-columns: minmax(0,1fr) 254px; column-gap: 28px; }
+  .settings-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chatbot-panel { padding-left: 22px; }
+  .volume, .control-divider { display: none; }
+}
+@media (max-width: 880px) {
+  .player-layout, .wide-view .player-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "player" "settings" "chat" "library"; }
+  .chatbot-panel { min-height: 0; padding-left: 0; border-left: 0; }
+  .full-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px; }
+}
+@media (max-width: 600px) {
+  main, .header-content { padding-inline: 18px; }
+  main { padding-top: 25px; padding-bottom: 32px; }
+  .header-content { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 0 16px; }
+  .header-content nav { grid-column: 1 / -1; grid-row: 2; gap: 20px; }
+  .header-actions { grid-column: 2; grid-row: 1; }
+  .header-actions .button { min-height: 34px; padding-inline: 9px; font-size: 12px; }
+  .nav-item { min-height: 44px; gap: 5px; font-size: 12px; }
+  .nav-item svg { width: 14px; height: 14px; }
+  .brand { min-height: 46px; font-size: 22px; }
+  .page-heading { margin-bottom: 21px; gap: 8px; }
+  .stage { min-height: 245px; }
+  .dropzone { padding: 22px; }
+  .dropzone h2 { margin-bottom: 15px; }
+  .empty-art { margin-bottom: 8px; }
+  .center-play { width: 44px; height: 44px; }
+  .stage:not(.compare-mode) .center-play {
+    top: max(22px, calc((100% - var(--controls-height, 0px) - 24px) / 2));
+  }
+  .center-play svg { width: 23px; height: 23px; }
+  .transport { padding: 14px 7px 5px; }
+  .transport-group { gap: 2px; }
+  .transport .icon-button, .wide-button { width: 34px; min-height: 38px; }
+  .transport-row { flex-wrap: wrap; gap: 4px; }
+  .segmented { gap: 11px; }
+  .segmented button { min-height: 42px; }
+  .settings-panel { grid-template-columns: minmax(0,1fr); }
+  .video-library, .full-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .video-library > .video-entry:nth-child(3) { display: none; }
+  .wide-view .player-card { margin-inline: -12px; }
+  .stage.compare-mode { flex-direction: column; aspect-ratio: 8 / 9; }
+  .stage.compare-mode .video-pane { width: 100%; height: 50%; }
+  .stage.compare-mode #main-pane { border: 0; border-bottom: 1px solid #42434a; }
+  .wide-view .stage.compare-mode { max-height: none; }
+  dialog { width: calc(100% - 24px); max-height: 82dvh; }
+  dialog form { padding: 22px; }
+}
+@media (max-width: 360px) {
+  .header-content nav { gap: 13px; }
+  .nav-count { display: none; }
+  .time { font-size: 10px; gap: 4px; }
+  .full-library-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+</style></head><body>
+<svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 9 5 3-5 3Z"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 6-10 6L2 9Zm-9 11 9 5 9-5M3 19l9 5 9-5" transform="translate(0 -2)"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="m11 4-6 5H2v6h3l6 5Zm5 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="m11 4-6 5H2v6h3l6 5Zm5 5 6 6m0-6-6 6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h7l3 3h8v13H3Z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+<symbol id="i-wide" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6m10-6v6"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6m-7 3-2 2a4 4 0 0 0 6 6l3-3m-6-10 3-3a4 4 0 0 1 6 6l-2 2"/></symbol>
+</defs></svg>
+<div class="app-shell">
+<header class="site-header">
+<div class="header-content">
+<a href="#" class="brand" id="brand-home" aria-label="LUMI 홈">LUMI</a>
+
+<nav aria-label="메인 메뉴">
+<button class="nav-item active" id="nav-player" aria-current="page" aria-label="플레이어"><svg><use href="#i-video"/></svg><span>플레이어</span></button>
+<button class="nav-item" id="nav-library" aria-label="영상 보관함"><svg><use href="#i-folder"/></svg><span>영상 보관함</span><b class="nav-count" id="video-count">0</b></button>
+<button class="nav-item" id="nav-models" aria-label="모델 관리"><svg><use href="#i-layers"/></svg><span>모델 관리</span><b class="nav-count" id="model-count">0</b></button>
+</nav>
+<div class="header-actions"><button class="button primary" id="upload-button"><svg><use href="#i-plus"/></svg>영상 불러오기</button></div>
+<div class="connection-status"><strong id="connection-title">연결 확인 중</strong><span id="connection-detail">잠시만 기다려 주세요</span></div>
+</div>
+</header>
+<div class="workspace">
+
+<main>
+<section class="page-heading"><h1 id="page-title">플레이어</h1></section>
+<input type="file" id="video-file" accept=".mp4,.webm,.mov,.m4v,video/mp4,video/webm" hidden>
+<div class="player-layout" id="player-view">
+<div class="player-card">
+<div class="risk-timeline-status" id="risk-timeline-status" role="status" hidden></div>
+<div class="stage-shell" id="stage-shell"><div class="stage" id="stage">
+<div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="영상 파일 선택 또는 끌어 놓기">
+<div class="empty-art" aria-hidden="true"><svg><use href="#i-video"/></svg></div>
+<h2>영상을 끌어 놓으세요</h2><span class="button secondary empty-upload"><svg><use href="#i-upload"/></svg>파일 선택</span><span class="format-hint">MP4 · WEBM · MOV</span>
+</div>
+<div class="video-pane" id="main-pane" hidden><span class="video-label" id="main-label">원본</span><video id="video" playsinline preload="metadata"></video><div class="mask-layer" id="main-mask"></div><button class="center-play" id="center-play" aria-label="재생"><svg><use href="#i-play"/></svg></button></div>
+<div class="video-pane" id="compare-pane" hidden><span class="video-label result-label">처리 결과</span><video id="compare-video" playsinline muted preload="metadata"></video><div class="mask-layer" id="compare-mask"></div></div>
+<div class="skip-caption" id="skip-caption" role="status" aria-live="polite" hidden></div>
+<button type="button" class="skip-action" id="skip-action" title="위험 구간 끝으로 이동" hidden>
+  <span class="skip-action-warning">
+    <span id="skip-warning-risk" class="skip-warning-risk"></span>
+    <span id="skip-warning-time" class="skip-warning-time"></span>
+  </span>
+  <span class="skip-action-label">건너뛰기 <span aria-hidden="true">›</span></span>
+</button>
+<div class="upload-progress" id="upload-progress" hidden><span id="upload-label">업로드 중</span><span id="upload-percent">0%</span><div><i id="upload-bar"></i></div></div>
+</div><div class="transport" id="transport">
+<div class="seek-wrap" id="seek-wrap">
+  <input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="재생 위치" aria-describedby="risk-timeline-status" disabled>
+  <div class="risk-timeline" id="risk-timeline" role="group" aria-label="위험 구간 선택" hidden></div>
+  <div class="risk-timeline-tooltip" id="risk-timeline-tooltip" aria-hidden="true" hidden></div>
+</div>
+<div class="transport-row"><div class="transport-group"><button class="icon-button" id="play" aria-label="재생" disabled><svg><use href="#i-play"/></svg></button><span class="time"><span id="current-time">00:00</span><span>/</span><span id="duration">00:00</span></span><span class="control-divider"></span><button class="icon-button" id="mute" aria-label="음소거" disabled><svg><use href="#i-volume"/></svg></button><input class="volume" id="volume" type="range" min="0" max="1" value="0.8" step="0.05" aria-label="음량" disabled></div><div class="transport-group"><select id="speed" aria-label="재생 속도" disabled><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select><button class="icon-button" id="fullscreen" aria-label="전체 화면" disabled><svg><use href="#i-expand"/></svg></button></div></div></div></div>
+<div class="player-meta"><div class="file-heading"><span class="file-indicator"></span><span id="active-filename">새로운 영상</span></div><span class="pill" id="resolution">대기</span></div>
+<div class="view-toolbar"><div class="segmented" aria-label="보기 방식"><button data-view="original" class="selected" aria-pressed="true">원본</button><button data-view="result" aria-pressed="false" disabled>보정본</button><button data-view="compare" aria-pressed="false" disabled>비교 보기</button></div><span class="result-status" id="result-status" role="status" hidden></span><a id="download-result" class="icon-button download-link" aria-label="처리 결과 다운로드" hidden><svg><use href="#i-download"/></svg></a><button id="wide-view" class="icon-button wide-button" aria-label="넓게 보기" title="넓게 보기" aria-pressed="false"><svg><use href="#i-wide"/></svg></button></div>
+</div>
+<aside class="settings-panel" aria-label="시청 설정">
+<div class="panel-heading"><h2>시청 설정</h2></div>
+<section class="setting-section"><div class="setting-title"><span>처리 모델</span><button class="mini-button" id="add-model" aria-label="모델 추가"><svg><use href="#i-plus"/></svg></button></div><div class="model-select-wrap"><svg><use href="#i-layers"/></svg><select id="model-select" aria-label="처리 모델 선택"><option value="">모델을 추가해 주세요</option></select><svg class="select-chevron"><use href="#i-chevron"/></svg></div><div class="model-meta"><span id="model-format">선택된 모델 없음</span><span class="soft-badge" id="model-state">미선택</span></div>
+<fieldset class="analysis-mode" id="analysis-mode" hidden>
+  <legend>분석 범위</legend>
+  <label title="모델을 한 번 실행해 원본의 위험 구간을 표시합니다."><input type="radio" name="analysis-mode" value="detect">원본만 검사</label>
+  <label title="자동 보정한 영상을 끝까지 재검사합니다."><input type="radio" name="analysis-mode" value="verify" checked>보정본까지 검증</label>
+</fieldset>
+<button class="button primary full" id="analyze" disabled>분석 시작</button></section>
+<section class="setting-section" id="analysis-hazards" hidden>
+  <fieldset class="analysis-hazard-group">
+    <legend>검사할 위험 유형</legend>
+    <label class="analysis-hazard-option"><input type="checkbox" id="analysis-hazards-all">전체 선택</label>
+    <div class="analysis-hazard-options" id="analysis-hazard-options"></div>
+  </fieldset>
+</section>
+<section class="setting-section"><div class="setting-title">자막 크기</div><div class="size-buttons" aria-label="자막 크기"><button disabled data-size="small" aria-pressed="false">작게</button><button disabled data-size="medium" class="selected" aria-pressed="true">보통</button><button disabled data-size="large" aria-pressed="false">크게</button></div></section>
+<section class="setting-section tasks-section"><div class="setting-title"><span>처리 내역</span><span class="muted" id="job-count">0</span></div><div id="jobs-list" class="jobs-list"><div class="jobs-empty"><svg><use href="#i-clock"/></svg><span>진행 중인 작업이 없습니다</span></div></div></section>
+
+</aside>
+<aside class="chatbot-panel" aria-labelledby="chatbot-title">
+  <div class="panel-heading"><h2 id="chatbot-title">이 장면은 왜 위험해요</h2></div>
+  <div id="chat-log" class="chat-log" role="log" aria-label="챗봇 대화">
+    <p id="chat-intro">위험 유형이나 재생 중인 구간의 판정 근거를 물어보세요.</p>
+  </div>
+  <form id="chat-form" class="chat-form">
+    <div class="chat-input-row">
+      <input id="chat-question" class="text-input" aria-label="챗봇 질문" placeholder="예: 적색 플래시 기준은?" maxlength="600" autocomplete="off" required disabled>
+      <button id="chat-send" class="button primary" type="submit" disabled>보내기</button>
+    </div>
+    <p id="chat-status" class="chat-status" role="status"></p>
+  </form>
+</aside>
+<section class="library-section" id="library-section"><div class="section-heading"><h2>최근 영상 <span id="library-count">0</span></h2><button class="text-button" id="show-library">전체 보기</button></div><div class="video-library" id="video-library"><div class="library-empty"><svg><use href="#i-folder"/></svg><span>추가한 영상이 여기에 표시됩니다</span></div></div></section>
+</div>
+<section id="full-library" hidden><div class="section-heading"><h2>모든 영상</h2><span class="muted" id="full-library-count"></span></div><div id="full-library-grid" class="full-library-grid"></div></section>
+</main></div></div>
+<dialog id="model-dialog" aria-labelledby="model-dialog-title"><form id="model-form"><div class="dialog-heading"><div><h2 id="model-dialog-title">나의 모델</h2></div><button type="button" class="icon-button" id="close-model-dialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="model-list" class="model-list"></div><label class="model-drop" id="model-drop" tabindex="0" role="button" aria-label="모델 파일 선택"><input type="file" id="model-file" accept=".onnx,.pt,.pth,.keras,.h5" hidden><span class="model-drop-icon"><svg><use href="#i-upload"/></svg></span><strong id="model-file-name">모델 파일 선택</strong><span>ONNX · PT · PTH · KERAS · H5</span></label><label class="field-label" for="model-name">모델 이름</label><input class="text-input" id="model-name" name="name" placeholder="모델 이름을 입력하세요" maxlength="80"><details class="advanced-settings"><summary>입력 설정 <svg><use href="#i-chevron"/></svg></summary><label class="field-label" for="input-range">입력 픽셀 범위</label><select class="text-input" id="input-range"><option value="0_1">0 ~ 1</option><option value="minus1_1">−1 ~ 1</option></select></details><div class="dialog-actions"><span id="model-upload-status" aria-live="polite"></span><button class="button primary" type="submit" id="save-model" disabled><svg><use href="#i-plus"/></svg>모델 추가</button></div></form></dialog>
+<div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><script>window.LUMI_LOCAL = true;
+(() => {
+const records={videos:[],models:[],jobs:[]};
+const id=()=>crypto.randomUUID().replaceAll("-","");
+const failure=message=>{throw Error(message);};
+window.lumiLocal={
+async api(path,options={}){
+ const u=new URL(path,"https://lumi.local");
+ if(u.pathname==="/api/config")return{inference_configured:false,subtitles_configured:false,video_limit_mb:300,model_limit_mb:1024};
+ if(u.pathname==="/api/videos")return [...records.videos];
+ const videoMatch=u.pathname.match(/^\/api\/videos\/([^/]+)$/);
+ if(videoMatch&&options.method==="DELETE"){
+  const videoId=decodeURIComponent(videoMatch[1]);
+  records.videos=records.videos.filter(video=>{
+   if(video.id!==videoId)return true;
+   URL.revokeObjectURL(video.url);
+   return false;
+  });
+  records.jobs=records.jobs.filter(job=>{
+   if(job.video_id!==videoId)return true;
+   if(job.result?.url)URL.revokeObjectURL(job.result.url);
+   return false;
+  });
+  return {deleted:true};
+ }
+ if(u.pathname==="/api/models")return [{id:"lumi-partial-b2",name:"루미 1.0",format:"b2",builtin:true,runnable:false}, {id:"lumi-partial-1-1",name:"루미 1.1",format:"b2",builtin:true,runnable:false}, ...records.models];
+ if(u.pathname==="/api/jobs"&&(!options.method||options.method==="GET"))return records.jobs.filter(j=>!u.searchParams.get("video_id")||j.video_id===u.searchParams.get("video_id"));
+ return failure("모델 실행 서버를 연결해 주세요.");
+},
+async upload(path,file,fields={},progress=()=>{}){
+ progress(100);
+ const stamp=new Date().toISOString();
+ if(path==="/api/videos"){const item={id:id(),name:file.name,extension:"."+file.name.split(".").pop().toLowerCase(),size:file.size,created_at:stamp,url:URL.createObjectURL(file)};records.videos.unshift(item);return item;}
+ if(path==="/api/models"){const format=file.name.split(".").pop().toLowerCase();if(!["onnx","pt","pth","keras","h5"].includes(format))return failure("지원하지 않는 모델 파일입니다.");const item={id:id(),name:fields.name||file.name.replace(/\.[^.]+$/,""),filename:file.name,format,extension:"."+format,size:file.size,created_at:stamp,input_range:fields.input_range,runnable:false};records.models.unshift(item);return item;}
+ const match=path.match(/^\/api\/videos\/([^/]+)\/subtitles$/);
+ if(match){
+  if(file.size>2097152)return failure("자막 파일은 2 MB 이하로 올려 주세요.");
+  const text=(await file.text()).replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");
+  const cues=[];for(const block of text.split(/\n\s*\n/)){const lines=block.trim().split("\n");const index=lines.findIndex((line,i)=>i<2&&line.includes("-->"));if(index<0)continue;const line=lines[index].replace(/(\d),(\d{3})/g,"$1.$2");if(!/\d{2}:\d{2}(?::\d{2})?\.\d{3}\s+-->\s+\d{2}:\d{2}(?::\d{2})?\.\d{3}/.test(line))return failure("자막 시간 형식을 확인해 주세요.");cues.push([line,...lines.slice(index+1)].join("\n"));}
+  if(!records.videos.some(video=>video.id===match[1]))return failure("영상을 찾을 수 없습니다.");
+  if(!cues.length)return failure("시간 정보가 있는 자막을 찾지 못했습니다.");
+  const vtt="WEBVTT\n\n"+cues.join("\n\n")+"\n";
+  const job={id:id(),video_id:match[1],model_id:null,kind:"subtitles",status:"completed",stage:"완료",created_at:stamp,result:{kind:"subtitles",url:URL.createObjectURL(new Blob([vtt],{type:"text/vtt"}))}};records.jobs.unshift(job);return job;
+ }
+ return failure("요청을 처리하지 못했습니다.");
+}
+};
+})();
+"use strict";
+
+function mergeDangerSegments(segments) {
+  if (!Array.isArray(segments)) return [];
+  const valid = segments.filter(segment =>
+    segment && Number.isFinite(segment.start) && Number.isFinite(segment.end) &&
+    segment.start >= 0 && segment.end > segment.start &&
+    typeof segment.risk === "string" && segment.risk.trim()
+  ).sort((a, b) => a.start - b.start);
+
+  const merged = [];
+  for (const {start, end, risk, scene, view} of valid) {
+    const entry = {start, end, risk: risk.trim(), scene: typeof scene === "string" ? scene.trim() : "", view};
+    const previous = merged.at(-1);
+    if (previous && start <= previous.end) {
+      previous.end = Math.max(previous.end, end);
+      previous.entries.push(entry);
+    } else {
+      merged.push({start, end, entries: [entry]});
+    }
+  }
+  return merged;
+}
+
+function createDangerSkip(video, compare, caption, button, {riskLabel, timeLabel, isCompare}) {
+  const offerBefore = 3;
+  let segments = [];
+  let selected;
+  let offered;
+  let source;
+  let scope;
+  let captionTimer;
+
+  function nextSegment(time) {
+    let low = 0;
+    let high = segments.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (segments[middle].end <= time) low = middle + 1;
+      else high = middle;
+    }
+    return segments[low];
+  }
+
+  function clearCaption() {
+    clearTimeout(captionTimer);
+    caption.hidden = true;
+    caption.textContent = "";
+  }
+
+  function riskText(range) {
+    const risks = [...new Set(range.entries.map(entry => entry.risk))];
+    return risks.slice(0, 3).join(" · ") + (risks.length > 3 ? " 외" : "");
+  }
+
+  function showCaption(range) {
+    const scenes = [...new Set(range.entries.map(entry => entry.scene).filter(Boolean))];
+    const scene = scenes.slice(0, 2).join(" / ") + (scenes.length > 2 ? " 외" : "");
+    const risk = riskText(range) + " 위험으로 건너뜀";
+    const notice = scene ? scene + "\n" + risk : risk;
+    clearTimeout(captionTimer);
+    caption.hidden = false;
+    caption.textContent = notice;
+    captionTimer = setTimeout(clearCaption, Math.min(8000, Math.max(3500, notice.length * 85)));
+  }
+
+  function updateOffer() {
+    const time = video.currentTime;
+    const duration = video.duration;
+    const inWarningWindow = range => range && range.start < duration && range.end > time &&
+      range.start <= time + offerBefore;
+    const next = nextSegment(time);
+    offered = Number.isFinite(duration)
+      ? (inWarningWindow(selected) ? selected : inWarningWindow(next) ? next : null)
+      : null;
+    button.hidden = !offered;
+    if (!offered) return;
+    const risk = riskText(offered);
+    const seconds = Math.ceil(offered.start - time);
+    const timing = seconds > 0 ? seconds + "초 뒤" : "위험 구간 재생 중";
+    if (riskLabel.textContent !== risk) riskLabel.textContent = risk;
+    if (timeLabel.textContent !== timing) timeLabel.textContent = timing;
+  }
+
+  function selectRange(range) {
+    selected = range;
+    updateOffer();
+  }
+
+  button.addEventListener("click", () => {
+    if (!offered || button.hidden) return;
+    const range = offered;
+    const target = Math.min(range.end, video.duration);
+    if (target <= range.start) return;
+    selected = null;
+    showCaption(range);
+    if (target === video.duration) video.pause();
+    video.currentTime = target;
+    if (isCompare() && compare.readyState >= 1 && Number.isFinite(compare.duration)) {
+      compare.currentTime = Math.min(target, compare.duration);
+    }
+    updateOffer();
+  });
+
+  for (const event of ["timeupdate", "durationchange", "seeked", "emptied", "ended"]) {
+    video.addEventListener(event, updateOffer);
+  }
+  video.addEventListener("seeking", () => {
+    selected = null;
+    updateOffer();
+  });
+
+  function setSegments(value, context) {
+    if (scope === context && (value === source || JSON.stringify(value) === JSON.stringify(source))) return;
+    scope = context;
+    source = value;
+    segments = mergeDangerSegments(value);
+    selected = null;
+    clearCaption();
+    updateOffer();
+  }
+
+  function reset() {
+    scope = undefined;
+    source = undefined;
+    segments = [];
+    selected = null;
+    clearCaption();
+    updateOffer();
+  }
+
+  return {setSegments, reset, selectRange};
+}
+
+function createRiskTimeline(video, wrap, seek, track, status, tooltip, formatTime, onSelect) {
+  let source;
+  let merged = [];
+  let label = "";
+
+  function showStatus(text, detected) {
+    if (status.textContent !== text) status.textContent = text;
+    status.classList.toggle("has-detections", detected);
+    status.hidden = !text;
+  }
+
+  function render() {
+    tooltip.hidden = true;
+    const duration = video.duration;
+    const ranges = Number.isFinite(duration) && duration > 0
+      ? merged.filter(range => range.start < duration)
+      : [];
+    track.replaceChildren();
+    for (const range of ranges) {
+      const end = Math.min(range.end, duration);
+      const risks = [...new Set(range.entries.map(entry => entry.risk))];
+      const mark = document.createElement("button");
+      mark.type = "button";
+      mark.className = "risk-timeline-mark";
+      mark.setAttribute("aria-label", preciseTime(range.start) + "–" + preciseTime(end) +
+        " " + risks.slice(0, 3).join(" · ") + " 구간 선택");
+      mark.style.left = range.start / duration * 100 + "%";
+      mark.style.width = (end - range.start) / duration * 100 + "%";
+      mark.addEventListener("click", event => {
+        tooltip.hidden = true;
+        const bounds = mark.getBoundingClientRect();
+        const fraction = event.detail && bounds.width
+          ? Math.min(0.999999, Math.max(0, (event.clientX - bounds.left) / bounds.width))
+          : 0;
+        onSelect(range, range.start + (end - range.start) * fraction);
+      });
+      track.append(mark);
+    }
+    track.hidden = ranges.length === 0;
+    showStatus(
+      !Array.isArray(source) ? label :
+      merged.length === 0 ? label + " 검출 구간 없음" :
+      ranges.length ? label + " 위험 구간 " + ranges.length + "개" : "",
+      ranges.length > 0,
+    );
+  }
+
+  function setSegments(value, viewLabel = "") {
+    if (viewLabel === label && (value === source || JSON.stringify(value) === JSON.stringify(source))) return;
+    source = value;
+    label = viewLabel;
+    merged = mergeDangerSegments(value);
+    render();
+  }
+
+  function matchingSegments(time) {
+    if (track.hidden) return [];
+    return source.filter(segment => segment && segment.start <= time && time < segment.end &&
+      typeof segment.risk === "string" && segment.risk.trim());
+  }
+
+  function preciseTime(time) {
+    const hundredths = Math.round(time * 100);
+    return formatTime(hundredths / 100) + "." + String(hundredths % 100).padStart(2, "0");
+  }
+
+  function showTooltipAt(time, position, width) {
+    const lines = [...new Set(matchingSegments(time).map(({start, end, risk}) =>
+      preciseTime(start) + "–" + preciseTime(Math.min(end, video.duration)) + " · " + risk.trim()))];
+    tooltip.hidden = lines.length === 0;
+    if (!lines.length) return;
+    tooltip.textContent = lines.slice(0, 3).join("\n") + (lines.length > 3 ? "\n외 " + (lines.length - 3) + "개" : "");
+    const half = tooltip.offsetWidth / 2;
+    tooltip.style.left = Math.max(half, Math.min(position, width - half)) + "px";
+  }
+
+  wrap.addEventListener("pointermove", event => {
+    if (track.hidden) return;
+    const box = track.getBoundingClientRect();
+    if (!box.width) return;
+    const position = event.clientX - box.left;
+    const time = Math.max(0, Math.min(1, position / box.width)) * video.duration;
+    showTooltipAt(time, position + (box.left - wrap.getBoundingClientRect().left), wrap.clientWidth);
+  });
+  wrap.addEventListener("pointerleave", () => { tooltip.hidden = true; });
+  function describePosition(time) {
+    const risks = [...new Set(matchingSegments(time).map(segment => segment.risk.trim()))].join(" · ");
+    seek.setAttribute("aria-valuetext", preciseTime(time) + (risks ? " · " + label + " " + risks : ""));
+  }
+
+  seek.addEventListener("input", () => {
+    if (Number.isFinite(video.duration)) describePosition(Number(seek.value) / Number(seek.max) * video.duration);
+  });
+  video.addEventListener("seeked", () => {
+    if (document.activeElement === seek) describePosition(video.currentTime);
+  });
+  seek.addEventListener("blur", () => seek.removeAttribute("aria-valuetext"));
+  for (const event of ["durationchange", "emptied"]) video.addEventListener(event, render);
+
+  return {setSegments};
+}
+
+"use strict";
+const $ = (id) => document.getElementById(id);
+const video = $("video"), compare = $("compare-video");
+const stageShell = $("stage-shell"), transport = $("transport");
+const state = {videos:[],models:[],jobs:[],config:{},current:null,modelId:"",analysisMode:"verify",view:"original",uploading:false,polling:false,version:0,hazardSelection:new Map(),deletingVideos:new Set()};
+const dangerSkip = createDangerSkip(
+  video, compare, $("skip-caption"), $("skip-action"), {
+    riskLabel: $("skip-warning-risk"), timeLabel: $("skip-warning-time"),
+    isCompare: () => state.view === "compare",
+  },
+);
+const riskTimeline = createRiskTimeline(video, $("seek-wrap"), $("seek"), $("risk-timeline"),
+                                       $("risk-timeline-status"), $("risk-timeline-tooltip"), formatTime, selectRiskMarker);
+const icon = (name) => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function toast(message,error=false){const t=el("div","toast"+(error?" error":""),message);if(!error)$("toasts").querySelectorAll(".toast:not(.error)").forEach(previous=>previous.remove());$("toasts").append(t);setTimeout(()=>t.remove(),error?6000:2500);}
+function formatTime(t){if(!Number.isFinite(t))return"00:00";const s=Math.max(0,Math.floor(t));return(s>=3600?String(Math.floor(s/3600)).padStart(2,"0")+":":"")+String(Math.floor(s%3600/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
+function bytes(n){return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";}
+async function api(path,options={}){if(window.LUMI_LOCAL)return window.lumiLocal.api(path,options);const r=await fetch(path,options);let body;try{body=await r.json();}catch{throw Error("서버 응답을 확인할 수 없습니다.");}if(!r.ok)throw Error(typeof body.detail==="string"?body.detail:"요청을 처리하지 못했습니다.");return body;}
+function upload(path,file,fields={},progress=()=>{}){if(window.LUMI_LOCAL)return window.lumiLocal.upload(path,file,fields,progress);return new Promise((resolve,reject)=>{const req=new XMLHttpRequest();req.open("POST",path);req.timeout=20*60*1000;const form=new FormData();form.append("file",file);Object.entries(fields).forEach(([k,v])=>form.append(k,v));req.upload.onprogress=e=>{if(e.lengthComputable)progress(Math.round(e.loaded/e.total*100));};req.onerror=()=>reject(Error("파일 전송이 중단되었습니다."));req.ontimeout=()=>reject(Error("업로드 시간이 초과되었습니다."));req.onload=()=>{try{const result=JSON.parse(req.responseText);if(req.status>=200&&req.status<300)resolve(result);else reject(Error(typeof result.detail==="string"?result.detail:"파일을 저장하지 못했습니다."));}catch{reject(Error("서버 응답을 확인할 수 없습니다."));}};req.send(form);});}
+function modelDetails(model){
+  if (model.id === "lumi-partial-1-1") return "8유형 검출 · 부분 감광 및 추가 보정";
+  if (model.format === "b2") return "7유형 검출 · 부분 감광";
+  return model.builtin ? "프레임별 영역 보정" : model.format.toUpperCase()+" · "+bytes(model.size);
+}
+function chosenModel(){return state.models.find(m=>m.id===state.modelId);}
+function supportsAnalysisModes(model = chosenModel()) {
+  return Boolean(state.config.lumi_analysis_modes) && model?.format === "b2";
+}
+function analysisMode() {
+  return supportsAnalysisModes() ? state.analysisMode : "verify";
+}
+function jobAnalysisMode(job) {
+  return job?.analysis_mode || "verify";
+}
+function setAnalysisMode(mode) {
+  state.analysisMode = mode;
+  try { localStorage.setItem("lumi-analysis-mode", mode); } catch {}
+}
+function supportedHazardTypes(model = chosenModel()) {
+  return state.config.lumi_hazard_types?.[model?.id] || [];
+}
+function selectedHazardTypes(model = chosenModel()) {
+  const supported = supportedHazardTypes(model);
+  const choice = state.hazardSelection.get(model?.id);
+  return choice ? supported.filter(type => choice.has(type)) : supported;
+}
+function matchesHazardScope(job, model = chosenModel()) {
+  const current = selectedHazardTypes(model);
+  const recorded = job.hazard_types || supportedHazardTypes(model);
+  return current.length === recorded.length && recorded.every(type => current.includes(type));
+}
+function chosenJob() {
+  return state.jobs.find(job => job.kind === "analysis" && job.status === "completed" &&
+    job.model_id === state.modelId && job.video_id === state.current?.id &&
+    jobAnalysisMode(job) === analysisMode() && matchesHazardScope(job));
+}
+function chosenResult(){return chosenJob()?.result;}
+function resultVideoUrl(result) {
+  return result?.verified_strengths?.[0]?.url || result?.url;
+}
+function canShowResult(result) {
+  return result?.kind === "regions" || (result?.kind === "video" && Boolean(resultVideoUrl(result)));
+}
+function updateResultStatus(result) {
+  const status = $("result-status"), job = chosenJob();
+  const types = job?.hazard_types || [];
+  const scope = types.length === 1 ? types[0] : types.length ? "선택 " + types.length + "유형" : "";
+  let message = "";
+  if (result?.kind === "detection") {
+    const outcome = jobAnalysisMode(job) === "detect" ? "원본 검사 완료" : "재검사를 통과한 보정본 없음";
+    message = scope ? scope + " · " + outcome : outcome;
+  } else if (result?.kind === "video" && scope) {
+    message = scope + " · 재검사 통과";
+  } else if (result?.verified_strengths?.[0]?.reduction_percent === 0 && result.danger_segments?.length === 0) {
+    message = "원본에서 위험 미검출 · 감광 0%";
+  }
+  if (status.textContent !== message) status.textContent = message;
+  status.title = types.join(" · ");
+  status.hidden = !message;
+}
+
+const hazardOptions = $("analysis-hazard-options");
+const allHazards = $("analysis-hazards-all");
+
+function updateHazardOptions(model) {
+  const types = supportedHazardTypes(model);
+  const selected = selectedHazardTypes(model);
+  $("analysis-hazards").hidden = !types.length;
+  if (hazardOptions.dataset.modelId !== (model?.id || "")) {
+    hazardOptions.dataset.modelId = model?.id || "";
+    hazardOptions.replaceChildren();
+    for (const type of types) {
+      const label = el("label", "analysis-hazard-option");
+      const input = el("input");
+      input.name = "analysis-hazard";
+      input.type = "checkbox";
+      input.value = type;
+      label.append(input, type);
+      hazardOptions.append(label);
+    }
+  }
+  allHazards.checked = types.length > 0 && types.length === selected.length;
+  allHazards.indeterminate = selected.length > 0 && selected.length < types.length;
+  allHazards.disabled = !model?.runnable;
+  for (const input of hazardOptions.querySelectorAll("input")) {
+    input.checked = selected.includes(input.value);
+    input.disabled = !model?.runnable;
+  }
+}
+
+allHazards.addEventListener("change", () => {
+  state.hazardSelection.set(state.modelId, new Set(allHazards.checked ? supportedHazardTypes() : []));
+  switchView("original");
+});
+hazardOptions.addEventListener("change", ({target}) => {
+  if (target.name !== "analysis-hazard") return;
+  const choice = new Set(selectedHazardTypes());
+  if (target.checked) choice.add(target.value);
+  else choice.delete(target.value);
+  state.hazardSelection.set(state.modelId, choice);
+  switchView("original");
+});
+
+function dangerInfoForView(result, view, model) {
+  if (!result) return {};
+  const original = result.danger_segments;
+  const processed = result.processed_danger_segments;
+  const prefix = model?.id === "lumi-partial-1-1" ? "루미 1.1 " : model?.format === "b2" ? "B2 " : "";
+  const originalLabel = prefix + "원본";
+  const processedLabel = prefix ? prefix + "보정본" : "처리 결과";
+  if (view === "result") {
+    return {segments: processed, label: Array.isArray(processed) ? processedLabel : processedLabel + " 위험 구간 정보 없음"};
+  }
+  if (view === "compare") {
+    const segments = [
+      ...(original || []).map(segment => ({...segment, risk: "원본 " + segment.risk, view: "original"})),
+      ...(processed || []).map(segment => ({...segment, risk: "보정본 " + segment.risk, view: "result"})),
+    ];
+    if (!Array.isArray(original) && !Array.isArray(processed)) return {label: "비교 보기 위험 구간 정보 없음"};
+    return {segments, label: Array.isArray(processed) ? "비교 보기" : "비교 보기 · 원본"};
+  }
+  return {segments: original, label: Array.isArray(original) ? originalLabel : ""};
+}
+function updateDangerControls(result, model) {
+  const {segments, label} = dangerInfoForView(result, state.view, model);
+  const scope = [chosenJob()?.id, state.view].join(":");
+  dangerSkip.setSegments(segments, scope);
+  riskTimeline.setSegments(segments, label);
+}
+const chat = {
+  log: $("chat-log"), intro: $("chat-intro"), form: $("chat-form"),
+  question: $("chat-question"), send: $("chat-send"),
+  status: $("chat-status"),
+  conversations: new Map(), active: null,
+};
+
+function selectedConversation() {
+  const id = state.current?.id ?? null;
+  if (!chat.conversations.has(id)) {
+    chat.conversations.set(id, {
+      turns: [], draft: "", draftContext: null, topic: null, pending: false,
+    });
+  }
+  return chat.conversations.get(id);
+}
+
+function selectRiskMarker(range, position) {
+  dangerSkip.selectRange(range);
+  if (!state.current || !state.config.hazard_chat_configured) return;
+
+  const active = range.entries.filter(entry => entry.start <= position && position < entry.end);
+  const view = state.view === "compare"
+    ? (active.some(entry => entry.view === "original") ? "original" : "result")
+    : state.view;
+  const entries = active.filter(entry => !entry.view || entry.view === view);
+  if (!entries.length) return;
+
+  const start = Math.max(...entries.map(entry => entry.start));
+  const end = Math.min(video.duration, ...entries.map(entry => entry.end));
+  const risks = [...new Set(entries.map(entry =>
+    entry.view ? entry.risk.replace(/^(원본|보정본) /u, "") : entry.risk
+  ))];
+  const names = risks.slice(0, 5).join(" · ") + (risks.length > 5 ? " 등" : "");
+  const viewLabel = view === "result" ? "보정본" : "원본";
+  const conversation = selectedConversation();
+  conversation.draft = viewLabel + " " + start.toFixed(2) + "–" + end.toFixed(2) +
+    "초에서 ‘" + names + "’ 판정이 나온 이유는 무엇인가요? 검출 근거를 알려주세요.";
+  chat.question.value = conversation.draft;
+  conversation.draftContext = {
+    videoId: state.current.id, videoName: state.current.name, modelId: state.modelId,
+    position, view, jobId: chosenJob()?.id,
+  };
+  updateChatControls();
+  if (!chat.question.disabled) chat.question.focus();
+}
+
+function updateChatControls() {
+  const conversation = selectedConversation();
+  const configured = Boolean(state.config.hazard_chat_configured);
+  const enabled = configured && !conversation.pending;
+  if (chat.active !== conversation) {
+    chat.active = conversation;
+    chat.question.value = conversation.draft;
+    chat.log.replaceChildren(chat.intro, ...conversation.turns);
+    chat.log.scrollTop = chat.log.scrollHeight;
+  }
+  chat.intro.hidden = Boolean(conversation.turns.length);
+  chat.question.disabled = !enabled;
+  chat.send.disabled = !enabled || !conversation.draft.trim();
+  chat.status.textContent = window.LUMI_LOCAL
+    ? "웹플레이어 서버를 실행하면 챗봇을 사용할 수 있어요."
+    : conversation.pending ? "근거를 찾고 있어요." : "";
+}
+
+function appendChatTurn(conversation, turn) {
+  conversation.turns.push(turn);
+  if (chat.active !== conversation) return;
+  chat.intro.hidden = true;
+  chat.log.append(turn);
+  chat.log.scrollTop = chat.log.scrollHeight;
+}
+
+function chatReply(response) {
+  const reply = el("div", "chat-turn chat-reply");
+  reply.append(el("p", "", response.text));
+  const sources = el("ul");
+  sources.setAttribute("aria-label", "참고 자료");
+  for (const source of response.sources || []) {
+    let url;
+    try { url = new URL(source.url); } catch { continue; }
+    if (!["https:", "http:"].includes(url.protocol)) continue;
+    const link = el("a", "", source.title);
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const item = el("li");
+    item.append(link);
+    if (Number.isInteger(source.page) && source.page > 0) {
+      const details = ["PDF " + source.page + "쪽"];
+      if (source.printed_page && source.printed_page !== String(source.page)) {
+        details.push("인쇄 " + source.printed_page + "쪽");
+      }
+      if (source.section) details.push(source.section);
+      item.append(el("small", "chat-source-page", details.join(" · ")));
+    }
+    sources.append(item);
+  }
+  if (sources.childElementCount) {
+    reply.append(el("p", "chat-sources-title", "참고 자료"), sources);
+  }
+  return reply;
+}
+
+async function sendChat(conversation, question, context) {
+  const payload = {
+    question, video_id: state.current?.id ?? null,
+    previous_topic: conversation.topic,
+  };
+  let label = question;
+  if (context) {
+    Object.assign(payload, {
+      video_id: context.videoId, model_id: context.modelId || null,
+      at_seconds: context.position, view: context.view, analysis_job_id: context.jobId ?? null,
+    });
+    const view = context.view === "result" ? "보정본" : "원본";
+    label += "\n" + context.videoName + " · " + view + " " + formatTime(context.position);
+  }
+  appendChatTurn(conversation, el("p", "chat-turn chat-question", label));
+  conversation.pending = true;
+  updateChatControls();
+
+  try {
+    const response = await api("/api/hazard-chat", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload),
+    });
+    appendChatTurn(conversation, chatReply(response));
+    if (response.topic) conversation.topic = response.topic;
+  } catch (error) {
+    appendChatTurn(conversation, chatReply({text: error.message}));
+    if (!conversation.draft) {
+      conversation.draft = question;
+      conversation.draftContext = context;
+      if (chat.active === conversation) chat.question.value = question;
+    }
+  } finally {
+    conversation.pending = false;
+    if (chat.active === conversation) updateChatControls();
+  }
+}
+
+chat.question.addEventListener("input", () => {
+  const conversation = selectedConversation();
+  conversation.draft = chat.question.value;
+  if (!conversation.draft.trim()) conversation.draftContext = null;
+  updateChatControls();
+});
+
+chat.form.onsubmit = (event) => {
+  event.preventDefault();
+  const conversation = selectedConversation();
+  if (chat.send.disabled) return;
+  const question = conversation.draft.trim();
+  let context = conversation.draftContext;
+  if (!context && /(?:이|현재|지금)\s*(?:장면|구간|부분)/u.test(question)) {
+    if (!state.current) {
+      chat.status.textContent = "먼저 영상을 선택해 주세요.";
+      return;
+    }
+    context = {
+      videoId: state.current.id, videoName: state.current.name, modelId: state.modelId,
+      position: video.currentTime, view: state.view, jobId: chosenJob()?.id,
+    };
+  }
+  chat.question.value = conversation.draft = "";
+  conversation.draftContext = null;
+  void sendChat(conversation, question, context);
+};
+
+function currentJobs(){return state.jobs.filter(j=>j.video_id===state.current?.id);}
+function updateControls(){
+  updateChatControls();
+  const model = chosenModel(), result = chosenResult(), has = Boolean(state.current);
+  const mode = analysisMode();
+  const choices = $("analysis-mode");
+  choices.hidden = !supportsAnalysisModes(model);
+  choices.disabled = !model?.runnable;
+  for (const choice of choices.querySelectorAll("input")) choice.checked = choice.value === mode;
+  const active = currentJobs().some(job => job.kind === "analysis" && job.model_id === state.modelId &&
+    jobAnalysisMode(job) === mode && matchesHazardScope(job, model) && ["queued", "running"].includes(job.status));
+  const needsHazards = supportedHazardTypes(model).length > 0 && selectedHazardTypes(model).length === 0;
+  updateHazardOptions(model);
+  updateResultStatus(result);
+  $("analyze").disabled=!has||!model?.runnable||active||state.uploading||needsHazards;$("analyze").textContent=active?"분석 중":"분석 시작";$("analyze").title=!model?"모델을 추가해 주세요":!model.runnable?"모델 실행 연결이 필요합니다":needsHazards?"검사할 위험 유형을 선택해 주세요.":"";for(const b of document.querySelectorAll("[data-size]"))b.disabled=!has;$("model-format").textContent=model?modelDetails(model):"선택된 모델 없음";$("model-state").textContent=model?(model.runnable?"연결 설정됨":"연결 대기"):"미선택";$("model-state").classList.toggle("ready",Boolean(model?.runnable));document.querySelectorAll("[data-view]").forEach(b=>{b.disabled=b.dataset.view!=="original"&&!canShowResult(result);b.classList.toggle("selected",b.dataset.view===state.view);b.setAttribute("aria-pressed",String(b.dataset.view===state.view));});updateDangerControls(result, model);const downloadUrl=resultVideoUrl(result);$("download-result").hidden=!downloadUrl;if(downloadUrl){$("download-result").href=downloadUrl;$("download-result").download=(model?.name||"lumi")+"-result.mp4";}}
+function renderModels(){const select=$("model-select");select.disabled=!state.models.length;select.replaceChildren();if(!state.models.length){select.append(new Option("모델을 추가해 주세요",""));state.modelId="";}else{state.models.forEach(m=>select.append(new Option(m.name,m.id)));if(!state.models.some(m=>m.id===state.modelId))state.modelId=state.models[0].id;select.value=state.modelId;}$("model-count").textContent=state.models.length;const list=$("model-list");list.replaceChildren();state.models.forEach(model=>{const row=el("div","model-row");const symbol=el("span");symbol.innerHTML=icon("layers");const info=el("div","model-row-info");info.append(el("strong","",model.name),el("small","",modelDetails(model)));const choose=el("button","",model.id===state.modelId?"선택됨":"선택");choose.type="button";choose.onclick=()=>{state.modelId=model.id;select.value=model.id;$("model-dialog").close();switchView("original");renderModels();};row.classList.toggle("chosen",model.id===state.modelId);choose.setAttribute("aria-pressed",String(model.id===state.modelId));row.append(symbol,info,choose);list.append(row);});updateControls();}
+function libraryTile(item){const button=el("button","video-tile"+(state.current?.id===item.id?" current":""));button.type="button";button.setAttribute("aria-label",item.name+" 재생");const cover=el("div","tile-cover");const thumb=el("video");thumb.src=item.url+"#t=0.2";thumb.muted=true;thumb.preload="metadata";thumb.playsInline=true;const badge=el("span","tile-badge",item.extension.slice(1).toUpperCase());cover.append(thumb,badge);const info=el("div","tile-info");info.append(el("strong","tile-title",item.name),el("small","",bytes(item.size)+" · "+new Date(item.created_at).toLocaleDateString("ko-KR")));button.append(cover,info);button.onclick=()=>selectVideo(item);
+  const entry=el("div","video-entry");
+  const remove=el("button","icon-button video-delete");
+  remove.innerHTML=icon("trash");
+  remove.title="영상 삭제";
+  remove.type="button";
+  remove.setAttribute("aria-label",item.name+" 삭제");
+  remove.onclick=()=>deleteVideo(item);
+  entry.append(button,remove);
+  return entry;}
+function clearSelectedVideo() {
+  state.version++;
+  state.current = null;
+  state.jobs = [];
+  state.view = "original";
+  dangerSkip.reset();
+  riskTimeline.setSegments();
+  for (const media of [video, compare]) {
+    media.pause();
+    media.removeAttribute("src");
+    media.load();
+  }
+  document.body.classList.remove("has-video");
+  stageShell.classList.remove("is-playing");
+  $("stage").classList.remove("compare-mode");
+  $("dropzone").hidden = false;
+  $("main-pane").hidden = true;
+  $("compare-pane").hidden = true;
+  $("active-filename").textContent = "새로운 영상";
+  $("active-filename").removeAttribute("title");
+  $("resolution").textContent = "대기";
+  $("current-time").textContent = "00:00";
+  $("duration").textContent = "00:00";
+  $("seek").value = 0;
+  $("seek").style.removeProperty("background");
+  $("main-mask").replaceChildren();
+  $("compare-mask").replaceChildren();
+  for (const id of ["play", "mute", "volume", "seek", "speed", "fullscreen"]) $(id).disabled = true;
+  try { localStorage.removeItem("lumi-video"); } catch {}
+  renderJobs();
+  updateControls();
+}
+
+async function deleteVideo(item) {
+  if (state.deletingVideos.has(item.id)) return;
+  if (!window.confirm("“" + item.name + "” 영상을 삭제할까요? 연결된 분석·자막 결과도 삭제됩니다.")) return;
+  state.deletingVideos.add(item.id);
+  if (state.current?.id === item.id) {
+    video.pause();
+    compare.pause();
+  }
+  try {
+    await api("/api/videos/" + encodeURIComponent(item.id), {method: "DELETE"});
+    state.videos = state.videos.filter(videoItem => videoItem.id !== item.id);
+    chat.conversations.delete(item.id);
+    if (state.current?.id === item.id) clearSelectedVideo();
+    renderLibrary();
+    toast("영상이 삭제되었습니다.");
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    state.deletingVideos.delete(item.id);
+  }
+}
+
+function renderLibrary(){const recent=$("video-library"),all=$("full-library-grid");recent.replaceChildren();all.replaceChildren();if(!state.videos.length){for(const target of[recent,all]){const empty=el("div","library-empty");empty.innerHTML=icon("folder");empty.append(el("span","","추가한 영상이 여기에 표시됩니다"));target.append(empty);}}else{state.videos.slice(0,3).forEach(v=>recent.append(libraryTile(v)));state.videos.forEach(v=>all.append(libraryTile(v)));}$("video-count").textContent=state.videos.length;$("library-count").textContent=state.videos.length;$("full-library-count").textContent=state.videos.length+"개";}
+function showPage(page){for(const name of["player","library"]){const link=$("nav-"+name);if(name===page)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");}const library=page==="library";$("player-view").hidden=library;$("full-library").hidden=!library;$("nav-player").classList.toggle("active",!library);$("nav-library").classList.toggle("active",library);$("page-title").textContent=library?"영상 보관함":"플레이어";}
+async function selectVideo(item){if(state.deletingVideos.has(item.id))return;state.version++;dangerSkip.reset();riskTimeline.setSegments();state.current=item;state.jobs=[];state.view="original";video.pause();compare.pause();for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=true;$("resolution").textContent="불러오는 중";video.src=item.url;compare.removeAttribute("src");$("dropzone").hidden=true;$("main-pane").hidden=false;$("compare-pane").hidden=true;$("main-label").textContent="원본";$("stage").classList.remove("compare-mode");document.body.classList.add("has-video");$("active-filename").textContent=item.name;$("active-filename").title=item.name;$("current-time").textContent="00:00";$("duration").textContent="00:00";$("seek").value=0;$("main-mask").replaceChildren();$("compare-mask").replaceChildren();try{localStorage.setItem("lumi-video",item.id);}catch{}renderLibrary();showPage("player");updateControls();await refreshJobs(state.modelId);}
+async function sendVideo(file){if(!file||state.uploading)return;if(!/\.(mp4|webm|mov|m4v)$/i.test(file.name))return toast("MP4, WEBM 또는 MOV 영상을 선택해 주세요.",true);if(file.size>(state.config.video_limit_mb||300)*1048576)return toast("영상은 "+(state.config.video_limit_mb||300)+" MB 이하로 올려 주세요.",true);state.uploading=true;$("upload-percent").textContent="0%";$("upload-bar").style.width="0%";showPage("player");$("upload-progress").hidden=false;$("upload-label").textContent="영상 업로드 중";$("upload-button").disabled=true;updateControls();try{const item=await upload("/api/videos",file,{},p=>{$("upload-percent").textContent=p+"%";$("upload-bar").style.width=p+"%";if(p===100)$("upload-label").textContent="영상 준비 중";});state.videos=await api("/api/videos");await selectVideo(item);toast("영상이 추가되었습니다.");}catch(e){toast(e.message,true);}finally{state.uploading=false;$("upload-progress").hidden=true;$("upload-button").disabled=false;$("video-file").value="";updateControls();}}
+function jobTimeText(job, now) {
+  const queued = job.status === "queued";
+  const running = job.status === "running";
+  const from = Date.parse(queued ? job.created_at : job.started_at || job.created_at);
+  const to = queued || running ? now : Date.parse(job.updated_at || job.created_at);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return "";
+
+  const label = queued ? "대기" : running ? "경과" : "소요";
+  const elapsed = label + " " + formatTime((to - from) / 1000);
+  if (!running) return elapsed;
+
+  const remaining = Math.ceil((Date.parse(job.estimated_finish_at) - now) / 1000);
+  return elapsed + " · " + (remaining > 0 ? "약 " + formatTime(remaining) + " 남음" : "예상 계산 중");
+}
+
+function jobProgress(job, title, now) {
+  const working = job.status === "queued" || job.status === "running";
+  const percent = job.status === "completed" ? 100 :
+    Number.isInteger(job.progress) ? Math.max(0, Math.min(99, job.progress)) :
+    job.status === "queued" ? 0 : null;
+  const timing = jobTimeText(job, now);
+  if (!working && percent === null && !timing) return null;
+
+  const gauge = el("div", "job-progress");
+  if (working || percent !== null) {
+    const bar = el("progress");
+    bar.max = 100;
+    bar.setAttribute("aria-label", title + " 진행률");
+    gauge.append(bar);
+    if (percent !== null) {
+      bar.value = percent;
+      gauge.append(el("span", "job-progress-value", percent + "%"));
+    }
+  }
+  if (timing) gauge.append(el("span", "job-progress-time", timing));
+  return gauge;
+}
+
+function renderJobs() {
+  const list = $("jobs-list"), jobs = currentJobs();
+  const scroll = list.scrollTop;
+  const renderedAt = Date.now();
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.jobAction : null;
+  let restoreFocus = null;
+  list.replaceChildren();
+  $("job-count").textContent = jobs.length;
+  if (!jobs.length) {
+    const empty = el("div", "jobs-empty");
+    empty.innerHTML = icon("clock");
+    empty.append(el("span", "", "진행 중인 작업이 없습니다"));
+    list.append(empty);
+    return;
+  }
+
+  for (const job of jobs.slice(0, 8)) {
+    const row = el("div", "job-item");
+    const working = job.status === "queued" || job.status === "running";
+    const completed = job.status === "completed";
+    const failed = job.status === "failed";
+    const kind = completed ? "complete" : failed ? "failed" : "";
+    const symbol = el("span", job.status === "running" ? "spinner" : "job-icon " + kind);
+    if (job.status !== "running") symbol.innerHTML = icon(completed ? "check" : job.status === "queued" ? "clock" : "close");
+    const model = state.models.find(item => item.id === job.model_id);
+    const mode = model?.format === "b2" ? (jobAnalysisMode(job) === "detect" ? " · 원본 검사" : " · 보정 검증") : "";
+    const title = job.kind === "subtitles" ? "자막" : (model?.name || "영상 분석") + mode;
+    const info = el("div", "job-info");
+    info.append(el("strong", "", title), el("small", "", job.stage));
+    const gauge = jobProgress(job, title, renderedAt);
+    if (gauge) info.append(gauge);
+    row.append(symbol, info);
+
+    let action;
+    if (working) {
+      action = el("button", "", "취소");
+      action.onclick = async () => {
+        try {
+          await api("/api/jobs/" + job.id + "/cancel", {method: "POST"});
+          await refreshJobs();
+        } catch (error) { toast(error.message, true); }
+      };
+    } else if (failed) {
+      row.title = job.error;
+      action = el("button", "", "확인");
+      action.onclick = () => toast(job.error, true);
+    } else if (completed && job.kind === "analysis") {
+      action = el("button", "", "보기");
+      action.onclick = () => {
+        state.modelId = job.model_id;
+        if (supportsAnalysisModes()) setAnalysisMode(jobAnalysisMode(job));
+        state.hazardSelection.set(state.modelId, new Set(job.hazard_types || supportedHazardTypes()));
+        renderModels();
+        switchView(canShowResult(chosenResult()) ? "result" : "original");
+      };
+    }
+    if (action) {
+      action.type = "button";
+      action.dataset.jobAction = job.id + ":" + action.textContent;
+      if (action.dataset.jobAction === focused) restoreFocus = action;
+      row.append(action);
+    }
+    list.append(row);
+  }
+
+  list.scrollTop = scroll;
+  restoreFocus?.focus({preventScroll: true});
+}
+
+async function refreshJobs(openingModel = null){if(!state.current)return;const id=state.current.id,version=state.version;try{const jobs=await api("/api/jobs?video_id="+encodeURIComponent(id));if(version!==state.version)return;state.jobs=jobs;
+  if (openingModel === state.modelId && !chosenJob()) {
+    const saved = jobs.find(job => job.kind === "analysis" && job.status === "completed" &&
+      state.models.some(model => model.id === job.model_id &&
+        (supportsAnalysisModes(model) ? state.analysisMode : "verify") === jobAnalysisMode(job) &&
+        matchesHazardScope(job, model)));
+    if (saved) {
+      state.modelId = saved.model_id;
+      renderModels();
+    }
+  }
+  renderJobs();updateControls();if(state.view!=="original")switchView(canShowResult(chosenResult())?state.view:"original");if(jobs.some(j=>["queued","running"].includes(j.status))&&!state.polling){state.polling=true;setTimeout(async()=>{state.polling=false;await refreshJobs();},1500);}}catch(e){toast(e.message,true);}}
+async function startAnalysis() {
+  if (!state.current || $("analyze").disabled) return;
+  const body = {video_id: state.current.id, model_id: state.modelId, kind: "analysis", analysis_mode: analysisMode()};
+  const selected = selectedHazardTypes();
+  if (selected.length && selected.length < supportedHazardTypes().length) body.hazard_types = selected;
+  try {
+    await api("/api/jobs", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+    });
+    toast("분석을 시작합니다.");
+    await refreshJobs();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+const playbackLayout = new ResizeObserver(() => {
+  stageShell.style.setProperty("--controls-height", transport.getBoundingClientRect().height + "px");
+});
+playbackLayout.observe(transport);
+
+function switchView(mode){const result=chosenResult();if(mode!=="original"&&!canShowResult(result))return;const wasPlaying=!video.paused,t=video.currentTime||0;state.view=mode;$("stage").classList.toggle("compare-mode",mode==="compare");$("compare-pane").hidden=mode!=="compare";$("main-label").textContent=mode==="result"?"보정본":"원본";const mainSource=mode==="result"&&result?.kind==="video"?resultVideoUrl(result):state.current?.url;if(mainSource&&video.src!==new URL(mainSource,location.href).href){video.src=mainSource;const requested=video.src;video.addEventListener("loadedmetadata",()=>{if(video.src!==requested)return;video.currentTime=Math.min(t,video.duration||t);if(wasPlaying)video.play().catch(()=>{});},{once:true});}if(mode==="compare"){const source=result.kind==="video"?resultVideoUrl(result):state.current.url;if(compare.src!==new URL(source,location.href).href)compare.src=source;const sync=()=>{compare.currentTime=video.currentTime;compare.playbackRate=video.playbackRate;if(!video.paused)compare.play().catch(()=>{});};if(compare.readyState>=1)sync();else compare.addEventListener("loadedmetadata",sync,{once:true});}else compare.pause();updateControls();paintRegions();}
+function positionLayer(v,layer){if(!v.videoWidth||!v.videoHeight)return;const ratio=Math.min(v.clientWidth/v.videoWidth,v.clientHeight/v.videoHeight);const w=v.videoWidth*ratio,h=v.videoHeight*ratio;Object.assign(layer.style,{width:w+"px",height:h+"px",left:(v.clientWidth-w)/2+"px",top:(v.clientHeight-h)/2+"px"});}
+let lastMask="";
+function paintRegions(force=false,time=video.currentTime){const result=chosenResult();const regions=state.view!=="original"&&result?.kind==="regions"?(result.regions||[]).filter(r=>time>=r.start&&time<r.end):[];const key=JSON.stringify([state.view,regions]);const main=$("main-mask"),second=$("compare-mask");positionLayer(video,main);positionLayer(compare,second);if(!force&&key===lastMask)return;lastMask=key;main.replaceChildren();second.replaceChildren();const target=state.view==="compare"?second:main;for(const r of regions){const node=el("div","mask-region");Object.assign(node.style,{left:r.x*100+"%",top:r.y*100+"%",width:r.width*100+"%",height:r.height*100+"%",opacity:r.opacity});target.append(node);}}
+function tick(mediaTime=video.currentTime){const duration=Number.isFinite(video.duration)?video.duration:0;$("current-time").textContent=formatTime(mediaTime);$("duration").textContent=formatTime(duration);$("seek").value=duration?mediaTime/duration*1000:0;const percentage=duration?mediaTime/duration*100:0;$("seek").style.background="linear-gradient(to right,var(--orange) "+percentage+"%,var(--track) "+percentage+"%)";if(state.view==="compare"&&compare.readyState>=2&&Math.abs(compare.currentTime-mediaTime)>.15)compare.currentTime=mediaTime;paintRegions(false,mediaTime);}
+function frame(){video.requestVideoFrameCallback((_,meta)=>{tick(meta.mediaTime);frame();});}
+async function togglePlay() {
+  if (!state.current) return;
+  if (!video.paused) {
+    video.pause();
+    return;
+  }
+  try {
+    if (video.ended) video.currentTime = 0;
+    await video.play();
+  } catch {
+    toast("이 브라우저에서 재생할 수 없는 영상입니다. H.264 MP4를 사용해 주세요.", true);
+  }
+}
+function playing(){const paused=video.paused;stageShell.classList.toggle("is-playing",!paused);$("play").innerHTML=icon(paused?"play":"pause");$("play").setAttribute("aria-label",paused?"재생":"일시 정지");$("center-play").hidden=!paused;if(state.view==="compare"){if(paused)compare.pause();else{compare.currentTime=video.currentTime;compare.playbackRate=video.playbackRate;compare.play().catch(()=>{});}}}
+function mute(){video.muted=!video.muted;$("mute").innerHTML=icon(video.muted?"mute":"volume");$("mute").setAttribute("aria-label",video.muted?"음소거 해제":"음소거");}
+function modelPicked(file){$("save-model").disabled=!file;if(!file)return;$("model-file-name").textContent=file.name;if(!$("model-name").value)$("model-name").value=file.name.replace(/\.[^.]+$/,"");}
+async function saveModel(event){event.preventDefault();const file=$("model-file").files[0];if(!file)return toast("모델 파일을 선택해 주세요.",true);if(file.size>(state.config.model_limit_mb||1024)*1048576)return toast("모델 파일 크기를 확인해 주세요.",true);$("save-model").disabled=true;$("model-upload-status").textContent="업로드 중";try{const model=await upload("/api/models",file,{name:$("model-name").value,input_range:$("input-range").value},p=>$("model-upload-status").textContent=p+"%");state.models=await api("/api/models");state.modelId=model.id;renderModels();if(state.current)switchView("original");$("model-form").reset();$("model-file-name").textContent="모델 파일 선택";$("model-dialog").close();toast("모델이 추가되었습니다.");}catch(e){toast(e.message,true);}finally{$("save-model").disabled=!$("model-file").files.length;$("model-upload-status").textContent="";}}
+$("upload-button").onclick=()=>$("video-file").click();$("dropzone").onclick=()=>$("video-file").click();$("dropzone").onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("video-file").click();}};$("video-file").onchange=e=>sendVideo(e.target.files[0]);for(const name of["dragenter","dragover"])$("stage").addEventListener(name,e=>{e.preventDefault();$("dropzone").classList.add("dragover");});$("stage").addEventListener("dragleave",()=>$("dropzone").classList.remove("dragover"));$("stage").addEventListener("drop",e=>{e.preventDefault();$("dropzone").classList.remove("dragover");sendVideo(e.dataTransfer.files[0]);});
+$("nav-player").onclick=()=>showPage("player");$("nav-library").onclick=() =>showPage("library");$("show-library").onclick=()=>showPage("library");$("nav-models").onclick=$("add-model").onclick=()=>$("model-dialog").showModal();$("close-model-dialog").onclick=()=>$("model-dialog").close();$("model-dialog").addEventListener("click",e=>{if(e.target===$("model-dialog")){const r=$("model-dialog").getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$("model-dialog").close();}});$("model-form").onsubmit=saveModel;$("model-file").onchange=e=>modelPicked(e.target.files[0]);for(const name of["dragenter","dragover"])$("model-drop").addEventListener(name,e=>{e.preventDefault();$("model-drop").classList.add("dragover");});$("model-drop").addEventListener("dragleave",()=>$("model-drop").classList.remove("dragover"));$("model-drop").addEventListener("drop",e=>{e.preventDefault();$("model-drop").classList.remove("dragover");const file=e.dataTransfer.files[0];if(file){const transfer=new DataTransfer();transfer.items.add(file);$("model-file").files=transfer.files;modelPicked(file);}});
+$("analysis-mode").addEventListener("change", event => {
+  if (event.target.name !== "analysis-mode") return;
+  setAnalysisMode(event.target.value);
+  switchView("original");
+});
+$("model-select").onchange=e=>{state.modelId=e.target.value;switchView("original");renderModels();};$("analyze").onclick=startAnalysis;$("play").onclick=$("center-play").onclick=togglePlay;video.onclick=togglePlay;video.volume=.8;video.addEventListener("play",playing);video.addEventListener("pause",playing);video.addEventListener("ended",playing);video.addEventListener("timeupdate",()=>tick());video.addEventListener("seeking",()=>{if(state.view==="compare"&&compare.readyState>=1)compare.currentTime=video.currentTime;});video.addEventListener("ratechange",()=>compare.playbackRate=video.playbackRate);video.addEventListener("loadedmetadata",()=>{$("center-play").hidden=!video.paused;$("resolution").textContent=video.videoWidth+" × "+video.videoHeight;for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=false;tick();paintRegions(true);});video.addEventListener("error",()=>{if(video.getAttribute("src")){$("resolution").textContent="재생 불가";$("play").disabled=true;$("center-play").hidden=true;toast("이 브라우저에서 영상 코덱을 재생할 수 없습니다.",true);}});$("seek").oninput=e=>{if(Number.isFinite(video.duration))video.currentTime=Number(e.target.value)/1000*video.duration;};$("mute").onclick=mute;$("volume").oninput=e=>{video.volume=Number(e.target.value);video.muted=video.volume===0;$("mute").innerHTML=icon(video.muted?"mute":"volume");};$("speed").onchange=e=>video.playbackRate=Number(e.target.value);$("fullscreen").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("stage-shell").requestFullscreen();}catch{toast("전체 화면을 사용할 수 없습니다.",true);}};document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>switchView(b.dataset.view));document.querySelectorAll("[data-size]").forEach(b=>b.onclick=()=>{document.body.classList.remove("subtitle-small","subtitle-large");if(b.dataset.size!=="medium")document.body.classList.add("subtitle-"+b.dataset.size);document.querySelectorAll("[data-size]").forEach(x=>{x.classList.toggle("selected",x===b);x.setAttribute("aria-pressed",String(x===b));});});document.addEventListener("keydown",e=>{if(!state.current||$("model-dialog").open||e.target.closest("input,select,textarea,button,a"))return;if(e.code==="Space"){e.preventDefault();togglePlay();}else if(e.key==="ArrowRight"){e.preventDefault();video.currentTime=Math.min(video.duration,video.currentTime+5);}else if(e.key==="ArrowLeft"){e.preventDefault();video.currentTime=Math.max(0,video.currentTime-5);}else if(e.key.toLowerCase()==="m")mute();else if(e.key.toLowerCase()==="f")$("fullscreen").click();});new ResizeObserver(()=>paintRegions(true)).observe($("stage"));if("requestVideoFrameCallback"in video)frame();
+async function boot(){try{[state.config,state.videos,state.models]=await Promise.all([api("/api/config"),api("/api/videos"),api("/api/models")]);$("connection-title").textContent=state.config.inference_configured?"모델 서버 설정됨":"모델 연결 대기";$("connection-detail").textContent=window.LUMI_LOCAL?"로컬 미리보기":"웹플레이어";renderModels();renderLibrary();let saved;try{saved=localStorage.getItem("lumi-video");if(localStorage.getItem("lumi-analysis-mode")==="detect")state.analysisMode="detect";}catch{}updateControls();const current=state.videos.find(v=>v.id===saved);if(current)await selectVideo(current);}catch(e){$("connection-title").textContent="서버 연결 끊김";$("connection-detail").textContent="잠시 후 다시 접속해 주세요";toast(e.message,true);}}
+boot();
+
+$("model-drop").addEventListener("keydown",e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("model-file").click();}});
+
+$("brand-home").onclick=e=>{e.preventDefault();showPage("player");};
+$("wide-view").onclick=()=>{
+ const wide=document.body.classList.toggle("wide-view");
+ $("wide-view").setAttribute("aria-pressed",String(wide));
+ $("wide-view").setAttribute("aria-label",wide?"기본 보기":"넓게 보기");
+ $("wide-view").title=wide?"기본 보기":"넓게 보기";
+};
+for(const id of["play","mute","fullscreen"]){
+ const button=$(id);button.title=button.getAttribute("aria-label");
+ new MutationObserver(()=>button.title=button.getAttribute("aria-label")).observe(button,{attributes:true,attributeFilter:["aria-label"]});
+}
+</script></body></html>

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "knowledge_version": "lumi-hazard-types-v1",
+  "scope": "type_meaning",
+  "nodes": [
+    {"id": "hazard:luminance_flash", "kind": "HazardType", "name": "휘도 플래시"},
+    {"id": "hazard:intersection", "kind": "HazardType", "name": "교집합"},
+    {"id": "hazard:rapid_scene_change", "kind": "HazardType", "name": "빠른 장면 전환"},
+    {"id": "hazard:red_flash", "kind": "HazardType", "name": "적색 플래시"},
+    {"id": "hazard:luminance_extended", "kind": "HazardType", "name": "휘도 연장"},
+    {"id": "hazard:red_extended", "kind": "HazardType", "name": "적색 연장"},
+    {"id": "hazard:static_spatial_pattern", "kind": "HazardType", "name": "정적 공간 패턴"},
+
+    {"id": "definition:luminance_flash", "kind": "Definition", "text": "화면이 밝아졌다 어두워지는 깜박임이 빠르게 반복되는 유형입니다."},
+    {"id": "definition:intersection", "kind": "Definition", "text": "밝기 깜박임과 빠른 화면 변화가 함께 겹치는 유형입니다. 루미에서는 휘도 플래시와 빠른 장면 전환의 겹침을 뜻합니다."},
+    {"id": "definition:rapid_scene_change", "kind": "Definition", "text": "화면의 넓은 영역이 짧은 간격으로 연속해서 바뀌는 유형입니다."},
+    {"id": "definition:red_flash", "kind": "Definition", "text": "강한 적색 계열의 변화가 빠르게 반복되는 유형입니다."},
+    {"id": "definition:luminance_extended", "kind": "Definition", "text": "밝기 변화가 일정 시간에 걸쳐 지속적으로 반복되는 유형입니다."},
+    {"id": "definition:red_extended", "kind": "Definition", "text": "적색 계열의 변화가 일정 시간에 걸쳐 지속적으로 반복되는 유형입니다."},
+    {"id": "definition:static_spatial_pattern", "kind": "Definition", "text": "줄무늬나 동심원처럼 밝고 어두운 부분이 규칙적으로 반복되는 무늬 유형입니다."},
+
+    {
+      "id": "source:pipeline",
+      "kind": "Source",
+      "title": "LUMI 유형 분류 정의",
+      "url": "https://github.com/lumi-vision/lumi-lab-rockrovks/blob/8f70d413b7cece00bf310158c836dff6dc46359f/Fullscreen/A1/vdcorefs/pipeline.py",
+      "revision": "8f70d413b7cece00bf310158c836dff6dc46359f",
+      "section": "_run_analysis_stream: final_masks"
+    },
+    {
+      "id": "source:temporal",
+      "kind": "Source",
+      "title": "LUMI 깜박임·시간 변화 유형",
+      "url": "https://github.com/lumi-vision/lumi-lab-rockrovks/blob/8f70d413b7cece00bf310158c836dff6dc46359f/Fullscreen/A1/vdcorefs/temporal.py",
+      "revision": "8f70d413b7cece00bf310158c836dff6dc46359f",
+      "section": "TemporalTransitionEngine; build_flash_boolean_mask; build_iris_extended_mask"
+    },
+    {
+      "id": "source:photometry",
+      "kind": "Source",
+      "title": "LUMI 밝기·적색 표현",
+      "url": "https://github.com/lumi-vision/lumi-lab-rockrovks/blob/8f70d413b7cece00bf310158c836dff6dc46359f/Fullscreen/A1/vdcorefs/photometry.py",
+      "revision": "8f70d413b7cece00bf310158c836dff6dc46359f",
+      "section": "PhotometricConverter.convert_bgr"
+    },
+    {
+      "id": "source:spatial",
+      "kind": "Source",
+      "title": "LUMI 반복 공간 무늬 유형",
+      "url": "https://github.com/lumi-vision/lumi-lab-rockrovks/blob/8f70d413b7cece00bf310158c836dff6dc46359f/Fullscreen/A1/vdcorefs/spatial.py",
+      "revision": "8f70d413b7cece00bf310158c836dff6dc46359f",
+      "section": "StaticPatternDetector; filter_static_pattern_runs"
+    }
+  ],
+  "edges": [
+    {"source": "hazard:luminance_flash", "relation": "HAS_DEFINITION", "target": "definition:luminance_flash"},
+    {"source": "hazard:intersection", "relation": "HAS_DEFINITION", "target": "definition:intersection"},
+    {"source": "hazard:rapid_scene_change", "relation": "HAS_DEFINITION", "target": "definition:rapid_scene_change"},
+    {"source": "hazard:red_flash", "relation": "HAS_DEFINITION", "target": "definition:red_flash"},
+    {"source": "hazard:luminance_extended", "relation": "HAS_DEFINITION", "target": "definition:luminance_extended"},
+    {"source": "hazard:red_extended", "relation": "HAS_DEFINITION", "target": "definition:red_extended"},
+    {"source": "hazard:static_spatial_pattern", "relation": "HAS_DEFINITION", "target": "definition:static_spatial_pattern"},
+
+    {"source": "definition:luminance_flash", "relation": "SUPPORTED_BY", "target": "source:temporal"},
+    {"source": "definition:intersection", "relation": "SUPPORTED_BY", "target": "source:pipeline"},
+    {"source": "definition:rapid_scene_change", "relation": "SUPPORTED_BY", "target": "source:temporal"},
+    {"source": "definition:red_flash", "relation": "SUPPORTED_BY", "target": "source:photometry"},
+    {"source": "definition:red_flash", "relation": "SUPPORTED_BY", "target": "source:temporal"},
+    {"source": "definition:luminance_extended", "relation": "SUPPORTED_BY", "target": "source:temporal"},
+    {"source": "definition:red_extended", "relation": "SUPPORTED_BY", "target": "source:temporal"},
+    {"source": "definition:static_spatial_pattern", "relation": "SUPPORTED_BY", "target": "source:spatial"}
+  ]
+}
