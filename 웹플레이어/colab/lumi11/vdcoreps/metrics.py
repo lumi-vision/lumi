@@ -76,7 +76,7 @@ class PixelDiagnosticTracker:
 
         self._running_counts += ev_mask
         self._ring.append(ev_mask)
-        if len(self._ring) > self.w_1s:
+        while len(self._ring) > self.w_1s:
             self._running_counts -= self._ring.popleft()
 
         hist = torch.bincount(self._running_counts.reshape(-1), minlength=self.w_1s + 2)
@@ -90,18 +90,19 @@ class NomuraTemporalFilter:
 
     def __init__(self, fps: float, device: torch.device, tau_sec: float = 0.015) -> None:
         dt = 1.0 / max(fps, 1.0)
+        self.tau_sec = tau_sec
         self.alpha = float(1.0 - math.exp(-dt / tau_sec))
         self.weights = torch.tensor([0.5, 0.3, 0.2], dtype=torch.float32, device=device).view(
             1, 1, 3
         )
         self._stages: list[torch.Tensor] | None = None
 
-    def update(self, rgb_lin: torch.Tensor) -> tuple[float, float]:
+    def update(self, rgb_lin: torch.Tensor, elapsed: float | None = None) -> tuple[float, float]:
         if self._stages is None:
             self._stages = [rgb_lin.clone() for _ in range(4)]
             return 0.0, 0.0
 
-        a = self.alpha
+        a = self.alpha if elapsed is None else -math.expm1(-elapsed / self.tau_sec)
         prev = rgb_lin
         for k in range(4):
             self._stages[k].mul_(1.0 - a).add_(prev, alpha=a)

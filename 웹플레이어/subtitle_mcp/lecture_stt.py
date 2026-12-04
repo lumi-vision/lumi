@@ -54,3 +54,5 @@ def transcribe(*, input_path, language, output_dir):
 
 if __name__ == "__main__":
     print(json.dumps(recognize(sys.argv[1], sys.argv[2]), ensure_ascii=False))
+
+

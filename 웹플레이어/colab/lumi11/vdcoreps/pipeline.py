@@ -45,6 +45,7 @@ from .mask_ops import (
     pack_bool_mask_2d,
     temporal_bridge_spans_packed,
     temporal_sliding_or_packed,
+    timed_or_packed,
     unpack_bool_masks_3d,
 )
 from .metrics import (
@@ -153,6 +154,7 @@ def _split_static_dynamic_pattern_runs(
     min_pairs: int,
     fps: float,
     enable_dynamic: bool = True,
+    bounds=None, min_duration=0.5,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Enforce unified `>= 0.5s` persistence on `raw_static | raw_dynamic`, bridging stepped motion.
 
@@ -174,11 +176,18 @@ def _split_static_dynamic_pattern_runs(
             if len(mov_pos) < 2:
                 continue
             for m0, m1 in zip(mov_pos[:-1], mov_pos[1:]):
-                if (int(m1) - int(m0) - 1) <= max_step_gap:
+                close = m1 - m0 - 1 <= max_step_gap if bounds is None else bounds[m1] - bounds[m0 + 1] <= .14
+                if close:
                     eff_dynamic[int(m0) : int(m1) + 1] = True
 
     raw_any = raw_static | eff_dynamic
-    b_any = filter_static_pattern_runs(raw_any, min_run_frames)
+    if bounds is None:
+        b_any = filter_static_pattern_runs(raw_any, min_run_frames)
+    else:
+        b_any = raw_any.copy()
+        for first, last in mask_to_spans(raw_any):
+            if bounds[last + 1] - bounds[first] + 1e-9 < min_duration:
+                b_any[first:last + 1] = False
     if not np.any(b_any):
         empty = np.zeros(n_frames, dtype=bool)
         return empty, empty
@@ -215,8 +224,10 @@ def _run_partial_analysis_stream(
     collect_masks: bool,
     detector_cache: PartialDetectorCache | None = None,
     hazard_types: Iterable[str] | None = None,
+    frame_boundaries: Sequence[float] | None = None,
     on_frame: Callable[[int], None] | None = None,
 ) -> PartialVideoAnalysisResult:
+    bounds = None if frame_boundaries is None else np.asarray(frame_boundaries) - frame_boundaries[0]
     selected = frozenset(ALL_HAZARD_LABELS if hazard_types is None else hazard_types)
     if not selected or not selected.issubset(ALL_HAZARD_LABELS):
         raise ValueError("지원하지 않는 위험 유형입니다.")
@@ -323,10 +334,25 @@ def _run_partial_analysis_stream(
     need_pixel_stats_buf = collect_masks and collect_physical_stats
     min_rev_1s = max(2, int(mask_cfg.flash_min_reversals_1s))
 
+    if bounds is not None:
+        # Number of displayed samples inside each half-open one-second window.
+        window_lengths = np.arange(len(bounds) - 1) + 1 - np.searchsorted(
+            bounds[:-1], bounds[:-1] - pse.window_1s_ms / 1000, side="right"
+        )
     with torch.no_grad():
         for frame_idx, t_ms, raw_bgr in frame_iter:
             pos_idx = len(timestamps_list)
             frame_to_pos[frame_idx] = pos_idx
+
+            elapsed = None
+            if bounds is not None:
+                diag_tracker.w_1s = int(window_lengths[pos_idx])
+                if red_rev_tracker is not None:
+                    red_rev_tracker.w_1s = diag_tracker.w_1s
+                if pos_idx:
+                    elapsed = bounds[pos_idx] - bounds[pos_idx - 1]
+                    if check_pattern:
+                        pattern_detector.set_fps(1 / elapsed)
 
             bgr = _resize_for_analysis(raw_bgr, viewing.analysis_max_width)
             rgb_lin, lum, u_prime, v_prime, is_sat_red = converter.convert_bgr(bgr)
@@ -368,7 +394,7 @@ def _run_partial_analysis_stream(
                 if check_red and bool(is_sat_red.any().item()):
                     raw_sat_red_packed_dict[pos_idx] = pack_bool_mask_2d(is_sat_red)
 
-            nom_raw, nom_scaled = nomura_filter.update(rgb_lin)
+            nom_raw, nom_scaled = nomura_filter.update(rgb_lin, elapsed)
             mean_y_rel = float((lum.mean() / max(viewing.l_max_cd_m2, 1e-6)).item())
 
             timestamps_list.append(t_ms)
@@ -513,6 +539,7 @@ def _run_partial_analysis_stream(
         counts_1s=lum_c1s,
         fps_spec=fps_spec,
         pse=pse,
+        boundaries=bounds,
     ) if LABEL_LUM_EXTENDED in selected else np.zeros(total_frames, dtype=bool)
     b_re_raw = build_iris_extended_mask(
         total_frames=total_frames,
@@ -521,6 +548,7 @@ def _run_partial_analysis_stream(
         counts_1s=red_c1s,
         fps_spec=fps_spec,
         pse=pse,
+        boundaries=bounds,
     ) if LABEL_RED_EXTENDED in selected else np.zeros(total_frames, dtype=bool)
 
     # `(4-a)`: Unified >= 0.5s continuity on static(>40%) | dynamic(>25%), cleanly split into 2 labels
@@ -535,6 +563,7 @@ def _run_partial_analysis_stream(
         min_pairs=pse.pattern_min_pairs,
         fps=fps_spec.fps,
         enable_dynamic=mask_cfg.enable_dynamic_pattern,
+        bounds=bounds, min_duration=pse.pattern_min_duration_sec,
     )
 
     final_masks: dict[str, np.ndarray] = {
@@ -596,7 +625,7 @@ def _run_partial_analysis_stream(
         intervals_by_label[label] = spans
         for s_idx, e_idx in spans:
             s_sec = float(timestamps_ms[s_idx] / 1000.0)
-            e_sec = float(timestamps_ms[e_idx] / 1000.0 + dt_sec)
+            e_sec = float(bounds[e_idx + 1] if bounds is not None else timestamps_ms[e_idx] / 1000.0 + dt_sec)
             sl = slice(s_idx, e_idx + 1)
             interval_records.append(
                 IntervalRecord(
@@ -747,10 +776,15 @@ def _run_partial_analysis_stream(
         )
 
         fwd_win = fps_spec.w_1s + fps_spec.k_trans
-        lum_osc_p = forward_window_or_packed(lum_trail_p, fwd_win)
-        lum_osc_f = forward_window_or_packed(lum_trail_f, fwd_win)
-        red_osc_p = forward_window_or_packed(red_trail_p, fwd_win)
-        red_osc_f = forward_window_or_packed(red_trail_f, fwd_win)
+        def forward_union(masks):
+            if bounds is None:
+                return forward_window_or_packed(masks, fwd_win)
+            return timed_or_packed(masks, bounds[:-1], 0, (pse.window_1s_ms + pse.max_transition_ms) / 1000)
+
+        lum_osc_p = forward_union(lum_trail_p)
+        lum_osc_f = forward_union(lum_trail_f)
+        red_osc_p = forward_union(red_trail_p)
+        red_osc_f = forward_union(red_trail_f)
         del lum_trail_p, lum_trail_f, red_trail_p, red_trail_f
 
         lum_ev_core = build_committed_flash_core_packed(
@@ -791,23 +825,34 @@ def _run_partial_analysis_stream(
         in_scene = final_masks[LABEL_SCENE_TRANSITION] | final_masks[LABEL_INTERSECTION]
 
         # 1) Luminance flash & extended flash core mask
-        pooled_lum = temporal_sliding_or_packed(lum_ev_core, r_win)
+        def pool(core):
+            if bounds is None:
+                return temporal_sliding_or_packed(core, r_win)
+            return timed_or_packed(core, bounds[:-1], mask_cfg.temporal_window_sec, mask_cfg.temporal_window_sec)
+
+        gap_options = {}
+        ext_options = {}
+        if bounds is not None:
+            gap = max(mask_cfg.temporal_window_sec * 2, fps_spec.safe_gap_ms / 1000)
+            gap_options = dict(times=bounds[:-1], gap_seconds=gap)
+            ext_options = dict(times=bounds[:-1], gap_seconds=max(gap, mask_cfg.extended_bridge_sec))
+        pooled_lum = pool(lum_ev_core)
         bridged_lum = temporal_bridge_spans_packed(
-            pooled_lum, mask_to_spans(in_lum_flash_only), safe_gap_frames
+            pooled_lum, mask_to_spans(in_lum_flash_only), safe_gap_frames, **gap_options
         )
         if np.any(in_lum_ext_only):
             bridged_lum = temporal_bridge_spans_packed(
-                bridged_lum, mask_to_spans(in_lum_ext_only), ext_bridge_frames
+                bridged_lum, mask_to_spans(in_lum_ext_only), ext_bridge_frames, **ext_options
             )
 
         # 2) Saturated-red flash & extended flash core mask
-        pooled_red = temporal_sliding_or_packed(red_ev_core, r_win)
+        pooled_red = pool(red_ev_core)
         bridged_red = temporal_bridge_spans_packed(
-            pooled_red, mask_to_spans(in_red_flash_only), safe_gap_frames
+            pooled_red, mask_to_spans(in_red_flash_only), safe_gap_frames, **gap_options
         )
         if np.any(in_red_ext_only):
             bridged_red = temporal_bridge_spans_packed(
-                bridged_red, mask_to_spans(in_red_ext_only), ext_bridge_frames
+                bridged_red, mask_to_spans(in_red_ext_only), ext_bridge_frames, **ext_options
             )
         for idx in np.flatnonzero(in_red_temp):
             if not np.any(bridged_red[idx]) and idx in raw_sat_red_packed_dict:
@@ -918,7 +963,7 @@ def _run_partial_analysis_stream(
             geometry=geometry,
             fps=fps_spec.fps,
             mask_cfg=mask_cfg,
-            hold_run_tails=False,
+            hold_run_tails=False, times=None if bounds is None else bounds[:-1],
         )
         packed_hazards = PackedHazardBuffers(
             analysis_height=ana_h,
@@ -1066,6 +1111,7 @@ def analyze_video(
     mask_config: PartialMaskConfig | None = None,
     device: str | torch.device | None = None,
     use_container_timestamps: bool = False,
+    frame_boundaries: Sequence[float] | None = None,
     collect_physical_stats: bool = True,
     collect_masks: bool = True,
     detector_cache: PartialDetectorCache | None = None,
@@ -1083,6 +1129,8 @@ def analyze_video(
 
     try:
         fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        if frame_boundaries is not None:
+            fps = (len(frame_boundaries) - 1) / (frame_boundaries[-1] - frame_boundaries[0])
         if not math.isfinite(fps) or fps <= 0.0:
             fps = 30.0
         orig_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
@@ -1108,7 +1156,11 @@ def analyze_video(
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     break
-                if use_container_timestamps:
+                if frame_boundaries is not None:
+                    if idx >= len(frame_boundaries) - 1:
+                        raise ValueError("디코딩한 프레임 수가 원본 표시 시각 수와 다릅니다.")
+                    t_ms = (frame_boundaries[idx] - frame_boundaries[0]) * 1000.0
+                elif use_container_timestamps:
                     pos_ms = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
                     t_ms = pos_ms if pos_ms > prev_t else (idx * dt_ms)
                 else:
@@ -1131,7 +1183,7 @@ def analyze_video(
             collect_masks=collect_masks,
             detector_cache=detector_cache,
             hazard_types=hazard_types,
-            on_frame=on_frame,
+            on_frame=on_frame, frame_boundaries=frame_boundaries,
         )
     finally:
         cap.release()

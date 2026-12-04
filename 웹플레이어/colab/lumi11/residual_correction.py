@@ -26,8 +26,9 @@ VALUES = np.arange(256, dtype=np.float32) / 255
 LINEAR = np.where(VALUES <= .04045, VALUES / 12.92, ((VALUES + .055) / 1.055) ** 2.4)
 
 
-def correction_profiles(checked, fps):
+def correction_profiles(checked, fps, boundaries=None):
     """Build smooth corrections around all residual runs, including frame-only detections."""
+    clock = np.arange(checked.total_frames + 1) / fps if boundaries is None else np.asarray(boundaries)
     profiles = {}
     for effect, labels in LABELS_BY_EFFECT.items():
         active = np.zeros(checked.total_frames, dtype=bool)
@@ -43,10 +44,9 @@ def correction_profiles(checked, fps):
         profile = np.zeros(checked.total_frames, dtype=np.float32)
         edges = np.flatnonzero(np.diff(active, prepend=False, append=False))
         for start, stop in zip(edges[::2], edges[1::2]):
-            left = max(0, start - int(np.ceil(support * fps)))
-            right = min(len(active), stop + int(np.ceil(support * fps)))
-            time = np.arange(left, right) / fps
-            progress = np.minimum(time - start / fps + support, stop / fps + support - time)
+            left, right = np.searchsorted(clock[:-1], (clock[start] - support, clock[stop] + support))
+            time = clock[left:right]
+            progress = np.minimum(time - clock[start] + support, clock[stop] + support - time)
             ramp = np.clip(progress / fade, 0, 1)
             np.maximum(profile[left:right], ramp * ramp * (3 - 2 * ramp), out=profile[left:right])
         profiles[effect] = profile
@@ -85,32 +85,44 @@ def soften_pattern(frame, amount, strong):
     return cv2.addWeighted(frame, 1 - amount, low_pass, amount, 0)
 
 
-def temporal_frames(cap, lookahead, count, profile, fps, width, height, strong):
-    """Stream frames with a bounded centered temporal average for flashing windows."""
+def temporal_frames(cap, lookahead, count, profile, fps, width, height, strong, boundaries=None):
+    """Attenuate bright frames using nearby luminance, without blending moving imagery."""
     if profile is None:
         for _ in range(count):
             yield read_frame(cap)
         return
 
     radius = min(24, max(1, round(fps * (.52 if strong else .24))))
-    size = preview_size(width, height, 420)
-    total = np.zeros((size[1], size[0], 3), dtype=np.float32)
-    thumbnails = deque()
+    times = None if boundaries is None else np.asarray(boundaries[:-1])
+    window = .52 if strong else .24
+    size = preview_size(width, height, 160)
+    luminances = deque()
     first = next_index = 0
     for index in range(count):
         left, right = max(0, index - radius), min(count, index + radius + 1)
+        if times is not None:
+            left = int(np.searchsorted(times, times[index] - window))
+            right = int(np.searchsorted(times, times[index] + window, side="right"))
         while first < left:
-            total -= thumbnails.popleft()
+            luminances.popleft()
             first += 1
         while next_index < right:
-            thumbnail = cv2.resize(read_frame(lookahead), size, interpolation=cv2.INTER_AREA)
-            thumbnails.append(thumbnail)
-            total += thumbnail
+            sample = cv2.resize(read_frame(lookahead), size, interpolation=cv2.INTER_AREA)
+            blue, green, red = LINEAR[sample].mean(axis=(0, 1), dtype=np.float64)
+            luminances.append(.0722 * blue + .7152 * green + .2126 * red)
             next_index += 1
         frame = read_frame(cap)
-        if amount := float(profile[index]) * (.98 if strong else .78):
-            mean = cv2.resize(total / len(thumbnails), (width, height), interpolation=cv2.INTER_LINEAR)
-            frame = cv2.addWeighted(frame, 1 - amount, mean, amount, 0, dtype=cv2.CV_8U)
+        amount = float(profile[index]) * (.98 if strong else .78)
+        if amount > 0:
+            current = luminances[index - first]
+            target = float(np.percentile(luminances, 20))
+            if current > target:
+                # One gain for all channels preserves the current frame's edges and hue.
+                gain = 1 - amount * (1 - target / current)
+                light = LINEAR * gain
+                encoded = np.where(light <= .0031308, 12.92 * light, 1.055 * light ** (1 / 2.4) - .055)
+                lut = np.rint(np.clip(encoded, 0, 1) * 255).astype(np.uint8)
+                frame = cv2.LUT(frame, lut)
         yield frame
 
 
@@ -121,7 +133,7 @@ def read_frame(cap):
     return frame
 
 
-def render_residual(source, count, fps, profiles, write_frame, *, strong):
+def render_residual(source, count, fps, profiles, write_frame, *, strong, boundaries=None):
     cap = cv2.VideoCapture(str(source))
     temporal = profiles.get("temporal")
     lookahead = cv2.VideoCapture(str(source)) if temporal is not None else None
@@ -131,7 +143,7 @@ def render_residual(source, count, fps, profiles, write_frame, *, strong):
         if not width or not height:
             raise ValueError("추가 보정할 후보 영상의 크기를 확인할 수 없습니다.")
         red, pattern = profiles.get("red_chroma"), profiles.get("pattern")
-        frames = temporal_frames(cap, lookahead, count, temporal, fps, width, height, strong)
+        frames = temporal_frames(cap, lookahead, count, temporal, fps, width, height, strong, boundaries)
         for index, frame in enumerate(frames):
             if pattern is not None and pattern[index] > 0:
                 frame = soften_pattern(frame, float(pattern[index]) * (.995 if strong else .80), strong)
@@ -142,3 +154,4 @@ def render_residual(source, count, fps, profiles, write_frame, *, strong):
         cap.release()
         if lookahead is not None:
             lookahead.release()
+
