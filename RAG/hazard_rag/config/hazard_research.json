@@ -1,0 +1,370 @@
+{
+  "rules": [
+    {
+      "label": "휘도 플래시",
+      "id": "O01",
+      "kind": "혼합",
+      "method": "선형 휘도에서 유효 상승·하강 마스크를 계산해 같은 방향 면적을 합산. 교대 사건 창으로 원시 I_LF 생성, I_ST 차감.",
+      "bounds": "|ΔL| ≥20 cd/m² 및 Llow <160 cd/m² 기본; 면적 >25%; 교대 전이 ≥7개/1 s; 같은 방향 시작 에지 간격 예외 적용.",
+      "limit": "7개 교대 전이와 집합 차감은 명세 구현 선택. 면적 80% 상한을 사용하지 않는다.",
+      "url": "https://app.notion.com/p/4211ea0b98e681f2bfcbe35e1ce86b4d",
+      "sources": [
+        "ITU-1",
+        "ITU-2",
+        "ITU-3",
+        "JOR-1",
+        "JOR-2",
+        "JOR-3"
+      ]
+    },
+    {
+      "label": "교집합",
+      "id": "O02",
+      "kind": "LUMI 자체 설계",
+      "method": "원시 휘도 플래시 I_LF와 원시 빠른 장면 전환 I_ST의 프레임별 AND. 양쪽 구간에서 해당 프레임을 각각 뺀다.",
+      "bounds": "I_LF ∩ I_ST. 별도 진폭·면적 수치 없음.",
+      "limit": "휘도/장면 전환 세 라벨만 상호 배타적. 적색·패턴의 독립 출력은 가능.",
+      "url": "https://app.notion.com/p/4211ea0b98e68123944ed25ac32782d5",
+      "sources": [
+        "ITU-2",
+        "ITU-7",
+        "JOR-4"
+      ]
+    },
+    {
+      "label": "빠른 장면 전환",
+      "id": "O03",
+      "kind": "혼합",
+      "method": "O01과 같은 휘도 전이를 이용하되 큰 전환 면적으로 원시 I_ST를 만들고 I_LF를 차감한다.",
+      "bounds": "면적 ≥80%; 교대 전이 ≥4개/1 s; 인접 전이 간격에 안전 간격 적용. I_ST − I_LF.",
+      "limit": "80%와 인접 전이에 간격 적용은 LUMI 설계. ITU-R은 컷이 실제 점멸을 만들면 일반 플래시 제약을 적용한다.",
+      "url": "https://app.notion.com/p/4211ea0b98e681d991c8ee073f2a4bf7",
+      "sources": [
+        "ITU-1",
+        "ITU-7",
+        "JOR-4",
+        "FLA-2"
+      ]
+    },
+    {
+      "label": "적색 플래시",
+      "id": "O04",
+      "kind": "혼합",
+      "method": "기준 프레임과 현재 프레임 사이의 CIE 색도 이동을 픽셀마다 계산. 한 상태가 포화 적색이며 색도 변화가 큰 픽셀을 u′ 증감으로 구분하고 면적·교대 횟수를 평가.",
+      "bounds": "Δu′v′ >0.2; 면적 >25%; 교대 ≥7개/1 s; 시작 에지 간격 예외. 포화 적색 하한은 C02.",
+      "limit": "Δu′v′와 비율은 WCAG 작업 정의, 암적색·극암부 처리 및 전이 카운트는 LUMI 명세다.",
+      "url": "https://app.notion.com/p/4211ea0b98e681e4b457ee6da7633981",
+      "sources": [
+        "ITU-2",
+        "ITU-3",
+        "JOR-1",
+        "JOR-2",
+        "JOR-3",
+        "W3C-1",
+        "JOR-5"
+      ]
+    },
+    {
+      "label": "휘도 연장",
+      "id": "O05",
+      "kind": "도구 참고·자체 구현",
+      "method": "휘도 유효 교대 전이의 후방 1초 카운트로 활성 프레임을 구하고 5초 창으로 원시 I_LE를 계산. 원시 I_LF 프레임을 제거한다(방식 A).",
+      "bounds": "후방 1초 4–6전이; 5.0 s 창에서 ≥4.0 s 상당 활성. I_LE − I_LF. 연장에는 334/360 ms 예외를 적용하지 않음.",
+      "limit": "I_LF는 휘도 플래시와 교집합을 모두 포함한다. IRIS 참고값과 LUMI 후처리를 구분.",
+      "url": "https://app.notion.com/p/4211ea0b98e6817fa75bc34fa6b2cf4a",
+      "sources": [
+        "IRIS-1",
+        "ITU-5",
+        "JOR-6",
+        "ITU-1"
+      ]
+    },
+    {
+      "label": "적색 연장",
+      "id": "O06",
+      "kind": "도구 참고·자체 구현",
+      "method": "적색 진입·이탈의 후방 1초 교대 전이량을 이용해 5초 창에서 원시 I_RE를 계산. I_RF 프레임만 제거한다(방식 A).",
+      "bounds": "후방 1초 4–6전이; 5.0 s 창에서 ≥4.0 s 상당 활성. I_RE − I_RF. 일반 플래시 간격 예외 미적용.",
+      "limit": "휘도·적색 판정은 각자 독립. 임상 안전을 의미하는 수치가 아니다.",
+      "url": "https://app.notion.com/p/4211ea0b98e6814ea992d981bbaa3483",
+      "sources": [
+        "IRIS-1",
+        "ITU-5",
+        "JOR-6",
+        "W3C-1"
+      ]
+    },
+    {
+      "label": "정적 공간 패턴",
+      "id": "O07",
+      "kind": "혼합",
+      "method": "국소 대비 마스크로 면적을 선별하고 직선 1D 스캔·동심원/방사형 다중반경·2D FFT 보조 경로에서 반복을 검사. 이후 프레임 지속 필터 적용.",
+      "bounds": "면적 >40%; ≥6 명암 쌍; 1–10 cpd; 반전 히스테리시스 20 cd/m²; 지속 ≥0.5 s. ITU 대비 분기 적용.",
+      "limit": "면적·쌍수·휘도 대비는 ITU 정지 패턴 조항, cpd 대역·검출 경로·지속 경계는 LUMI 적용값이다. 프레임 지속만으로 정지 여부가 보장되지는 않는다.",
+      "url": "https://app.notion.com/p/4211ea0b98e681828bcaeb985b840c58",
+      "sources": [
+        "ITU-4",
+        "W05-1",
+        "W05-2",
+        "W79-1",
+        "W79-2",
+        "HAR-2",
+        "F25-1"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "FLA-2",
+      "title": "움직임이 방송 플래시 탐지에서 오경보를 만들 수 있다",
+      "kind": "실험 관찰",
+      "claim": "빠른 팬·물체 통과 등이 점멸 알람을 발생시킬 수 있음을 보고했다.",
+      "value": "Table 2의 조건별 3–24건 알람",
+      "condition": "방송 표본을 화면 셀 단위로 계측; 채널·조건 비교",
+      "limit": "특정 구형 계측기의 알람이다. 실제 환자 발작률·LUMI 오탐률과 다르다.",
+      "location": "첨부 PDF pp. 6–7 Table 2",
+      "url": "https://doi.org/10.5594/J15330",
+      "card": "https://app.notion.com/p/4211ea0b98e681159810fcab1a8e81ef"
+    },
+    {
+      "id": "HAR-2",
+      "title": "고대비 반전 막대 자극의 최대 민감도",
+      "kind": "문헌 종합",
+      "claim": "이 자극 조건에서 2–3 cycles/degree 부근이 최대 민감도였다.",
+      "value": "최대 민감도 2–3 cpd; 자극 반전 1 Hz",
+      "condition": "고대비 사각파 막대의 반전 자극, 기존 연구 인용",
+      "limit": "1–10 cpd 하드컷 또는 정적 패턴의 최적값을 직접 검증하지 않는다.",
+      "location": "Fig. 3, p. 507",
+      "url": "https://doi.org/10.1016/j.apergo.2008.08.005",
+      "card": "https://app.notion.com/p/4211ea0b98e68116bebaf131e5649a41"
+    },
+    {
+      "id": "JOR-2",
+      "title": "가까운 점멸 영역의 동시성 작업값",
+      "kind": "저자 제안",
+      "claim": "같은 전이의 공간 면적을 어떻게 더할지 결정하는 초기 시간창을 제안한다.",
+      "value": "20 ms",
+      "condition": "고프레임률에서 같은 방향으로 시차를 두고 변하는 영역",
+      "limit": "저자의 작업값이다. LUMI의 동일 방향 마스크 합집합 세부 구현과 동일하다고 가정하지 않는다.",
+      "location": "§6.4.2, Fig. 9, §7 Table 7",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e6811981a7e2a60dc3103b"
+    },
+    {
+      "id": "ITU-3",
+      "title": "방송 환경별 시작 에지 간격 예외",
+      "kind": "권고 기준",
+      "claim": "시작 간격이 해당 한계 이상이면 화면 밝기·면적과 무관하게 허용하는 예외를 둔다.",
+      "value": "50 Hz 환경 ≥360 ms; 60 Hz 환경 ≥334 ms",
+      "condition": "연속 플래시의 시작 에지(leading edge) 간격",
+      "limit": "25/50 fps 분기와 333.3/359.9 ms 근사값은 LUMI 명세의 프레임 경계 처리다.",
+      "location": "Annex 1 Guideline 1, 인쇄 p. 3",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e6811c8457ff64a26196d7"
+    },
+    {
+      "id": "F25-1",
+      "title": "제작자 대상 점멸·공간패턴 주의 대역",
+      "kind": "권고 기준",
+      "claim": "밝은 점멸, 반복 색 변화 및 진동/정지 무늬를 고려하도록 권고한다.",
+      "value": "고위험 점멸 10–20 Hz 및 패턴 약 1–8 cpd",
+      "condition": "전문가 합의의 미디어 제작 조언",
+      "limit": "전문가 합의 문맥. 해당 대역 밖이 안전하다는 뜻 또는 Stage 3의 1–10 cpd 근거값으로 쓰지 않는다.",
+      "location": "첨부 PDF §§5.3–5.4 및 Table 4, pp. 9–11",
+      "url": "https://doi.org/10.1111/epi.18702",
+      "card": "https://app.notion.com/p/4211ea0b98e6814197cfea6a93ee07a7"
+    },
+    {
+      "id": "W79-2",
+      "title": "휘도 대비와 자극 시야 크기의 영향",
+      "kind": "실험 관찰",
+      "claim": "휘도 대비와 격자의 각 크기가 커질수록 발작성 EEG 반응이 증가하는 경향을 보고한다.",
+      "value": "요약: 대비 약 0.2→0.4에서 EEG 반응 증가",
+      "condition": "실험실 격자의 대비·각 크기, 중심 주시 조건",
+      "limit": "휘도 대비 정의와 자극 형태를 보존한다. 20 cd/m²나 >40%와 동일한 계측 단위가 아니다.",
+      "location": "Summary p. 23 및 관련 실험",
+      "url": "https://doi.org/10.1093/brain/102.1.1",
+      "card": "https://app.notion.com/p/4211ea0b98e68149a3c8d2f3892626c5"
+    },
+    {
+      "id": "ITU-7",
+      "title": "빠른 컷은 플래시가 생길 때 동일 제약 적용",
+      "kind": "권고 기준",
+      "claim": "빠른 화면 전환도 점멸을 만들면 일반 플래시 제약을 적용한다.",
+      "value": "독립 80% 조건 없음",
+      "condition": "급격한 편집 컷이 실제 화면 점멸을 만들 때",
+      "limit": "Stage 3의 80%·4전이 분기와 별개다.",
+      "location": "Annex 1 Guideline 1, 인쇄 p. 3",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e681588146c5904e406cb5"
+    },
+    {
+      "id": "ITU-4",
+      "title": "정지·동적 규칙 패턴의 면적과 반복 쌍",
+      "kind": "권고 기준",
+      "claim": "직선·곡선·방사형을 포함할 수 있으며, 한 방향으로 매끄럽게 흐르는 패턴은 예외다.",
+      "value": ">5쌍; 정지 >40%; 방향 변화·진동·점멸·대비 반전 >25%",
+      "condition": "명확한 밝고 어두운 줄무늬; Guideline 1의 휘도 대비 적용",
+      "limit": "부속문의 일부 관할 측정 지침. 속도값·지속시간·cpd 검출 범위는 이 조항에서 주지 않는다.",
+      "location": "Annex 1 Attachment 1, 인쇄 p. 6",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e68163ae06df345b0446d5"
+    },
+    {
+      "id": "ITU-1",
+      "title": "휘도 플래시의 대비 조건",
+      "kind": "권고 기준",
+      "claim": "플래시는 상승과 하강이 서로 반대 방향인 변화 쌍으로 정의하고, 어두운 상태에 따라 진폭 조건을 적용한다.",
+      "value": "ΔL ≥ 20 cd/m²; Llow < 160 cd/m². HDR Llow ≥ 160: C > 1/17.",
+      "condition": "어두운 상태의 표시 휘도와 SDR/HDR 구분",
+      "limit": "입력 픽셀값과 실제 표시 휘도는 다르다. 고휘도 대비 분기는 원문에서 HDR에 해당한다.",
+      "location": "Annex 1 Guideline 1, 인쇄 p. 3",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e68197a0f2d0ec1acd6614"
+    },
+    {
+      "id": "W05-2",
+      "title": "저자 패턴 제안의 면적·휘도·쌍수",
+      "kind": "저자 제안",
+      "claim": "기존 반응 자료에 바탕을 두고 정지와 진동·반전·한 방향 이동 조건을 다르게 취급했다.",
+      "value": ">25% 및 밝은 줄 >50 cd/m²; 동적 ≤5쌍 / 정지 ≤8쌍 / 부드러운 이동 ≤12쌍 제안",
+      "condition": "반복 표시 또는 0.5초 초과, 움직임 양상별 조건",
+      "limit": "현재 ITU-R 정적 >40% 및 >5쌍과 별도 규칙. 혼합해서 표준값으로 인용하지 않는다.",
+      "location": "첨부 원고 pp. 9–10, Suggested rewording",
+      "url": "https://doi.org/10.1111/j.1528-1167.2005.01405.x",
+      "card": "https://app.notion.com/p/4211ea0b98e6819c9fcfc3f32a004f5a"
+    },
+    {
+      "id": "JOR-6",
+      "title": "연장 점멸의 공개 기준 공백",
+      "kind": "연구 공백",
+      "claim": "표준들은 연장 위험을 언급하지만 구체적 위반 임계값을 제시하지 않는다고 정리한다.",
+      "value": "5 s 이상 언급; HardingFPA 문서 설명은 최근 5 s의 >80% 프레임",
+      "condition": "ISO·Ofcom·ITU-R 및 HardingFPA 자료를 비교",
+      "limit": "HardingFPA의 근접성 임계값 비공개. IRIS 기본값과 별개다.",
+      "location": "§6.5.5, p. 17:25",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e6819da11bfe7be60da209"
+    },
+    {
+      "id": "JOR-5",
+      "title": "암적색 판정의 기준 공백",
+      "kind": "연구 공백",
+      "claim": "구식에는 검정 대비 사실상의 하한이 있었으나 새 비율식은 매우 어두운 적색도 포함할 수 있다고 지적한다.",
+      "value": "#470000 예시; WCAG 2.0/2.1 구정의의 20 단위 차",
+      "condition": "구 WCAG 적색 평가값 차이와 최신 색도 기준의 근흑색 사례 비교",
+      "limit": "#470000은 검정 대비 예시. Stage 3가 이를 프레임별 RGB 하한으로 도입한 것은 자체 방어 로직이다.",
+      "location": "§5.2, §6.5.4, Table 5",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e681aaa15fe3af6c1ec789"
+    },
+    {
+      "id": "ITU-5",
+      "title": "장시간 반복 플래시의 누적 위험",
+      "kind": "연구 공백",
+      "claim": "지속 노출에 따른 누적 위험 수준은 알려지지 않았으나 위험 가능성을 따로 언급한다.",
+      "value": ">5 s에 대한 위험 가능성 언급",
+      "condition": "1초 규칙을 만족하더라도 연속되는 플래시",
+      "limit": "4–6전이·5초 창·4초 활성 기준은 여기서 규정하지 않는다.",
+      "location": "Annex 1 Guideline 1, 인쇄 p. 3",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e681afb7e2ca76c22934ba"
+    },
+    {
+      "id": "JOR-3",
+      "title": "초고속 플래시 묶음 병합",
+      "kind": "저자 제안",
+      "claim": "같은 방향 연속 전이의 간격으로 초고속 묶음을 식별해 합산 횟수를 줄인다.",
+      "value": "≤15 ms; 논문은 약 65 Hz 이상과 연결",
+      "condition": "서로 다른 빈도가 섞인 1초 구간에서 고속 묶음만 분리",
+      "limit": "65 Hz의 역수는 약 15.38 ms. 실제 비교는 명세의 15.0 ms로 표시한다. 병합 시점 처리도 구현별 확인 필요.",
+      "location": "§6.4.3 및 §7 Table 7",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e681c98ae3f6fc18394bd7"
+    },
+    {
+      "id": "W05-1",
+      "title": "정적 패턴 노출 0.5초 제안",
+      "kind": "저자 제안",
+      "claim": "0.5초 미만 반응이 드물었다고 설명하고, 0.5초를 넘는 표시를 포함하는 기준을 제안했다.",
+      "value": ">0.5 s 제안; 관찰 전형적 잠복기 1–2 s",
+      "condition": "저자들이 경험한 패턴 EEG 반응 및 기존 자료",
+      "limit": "지속시간 통제 연구가 없음을 명시. Stage 3는 필터에서 ≥0.5 s를 사용하며 경계가 다르다.",
+      "location": "첨부 원고 p. 9, Pattern duration",
+      "url": "https://doi.org/10.1111/j.1528-1167.2005.01405.x",
+      "card": "https://app.notion.com/p/4211ea0b98e681ca9fdde7ddff509474"
+    },
+    {
+      "id": "W79-1",
+      "title": "고대비 격자의 PPR 민감 공간주파수",
+      "kind": "실험 관찰",
+      "claim": "조건별 EEG 반응을 비교했을 때 각 참가자의 최적 대역이 관찰됐다.",
+      "value": "8명 모두 최적 범위 1–4 cpd; W=0.74, p<0.01",
+      "condition": "기존에 패턴 민감성이 관찰된 환자, 고대비 사각파 격자",
+      "limit": "전체 LUMI 대역 1–10 cpd 또는 일반 시청자 위험 확률을 직접 정하지 않는다.",
+      "location": "Study 1, Brain p. 4, Fig. 1",
+      "url": "https://doi.org/10.1093/brain/102.1.1",
+      "card": "https://app.notion.com/p/4211ea0b98e681cf9b13e00940c8696f"
+    },
+    {
+      "id": "ITU-2",
+      "title": "휘도·적색 플래시의 동시 면적과 빈도",
+      "kind": "권고 기준",
+      "claim": "동시 면적과 1초 안의 횟수를 결합하며, 포화 적색 진입·이탈은 휘도와 별도로 고려한다.",
+      "value": ">25% 표시 화면 및 >3 flashes/1 s",
+      "condition": "두 조건이 함께 성립하는 플래시 시퀀스",
+      "limit": "7개 교대 전이 창은 LUMI의 이산 검출 방식. 표준 문구의 플래시·전이 정의를 그대로 동일시하지 않는다.",
+      "location": "Annex 1 Guideline 1, 인쇄 p. 3",
+      "url": "https://www.itu.int/rec/R-REC-BT.1702-3-202311-I/en",
+      "card": "https://app.notion.com/p/4211ea0b98e681dcb42bdc18764b2ee7"
+    },
+    {
+      "id": "W3C-1",
+      "title": "WCAG 2.2 포화 적색 색도 작업 정의",
+      "kind": "권고 기준",
+      "claim": "두 상태 간 CIE 1976 UCS 색도 거리를 사용한다.",
+      "value": "R/(R+G+B) ≥0.8; Δu′v′ >0.2 (무차원)",
+      "condition": "반대 전이 한쪽이 포화 적색인 경우; 웹 접근성 문맥",
+      "limit": "이 노트의 작업 정의와 LUMI의 암적색 하한·픽셀 극성·방송 면적 적용을 구분한다.",
+      "location": "W3C Understanding SC 2.3.1, Note (new in WCAG 2.2)",
+      "url": "https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html",
+      "card": "https://app.notion.com/p/4211ea0b98e681e0b2d9d91c15ee7003"
+    },
+    {
+      "id": "JOR-1",
+      "title": "다중 프레임 전이 지속시간 작업값",
+      "kind": "저자 제안",
+      "claim": "인접 프레임만 비교하면 놓칠 수 있어 전이를 여러 프레임에서 포착하는 초기 작업값을 제안한다.",
+      "value": "66 ms",
+      "condition": "고프레임률에서 변화가 여러 프레임에 걸치는 경우",
+      "limit": "PSE 특화 실험 자료 부재를 명시. Stage 3의 66.8 ms는 별도 프레임 보정값이다.",
+      "location": "§6.4.1, Fig. 8, §7 Table 7",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e681e1a05fd95d3dc8e228"
+    },
+    {
+      "id": "JOR-4",
+      "title": "NHK/JBA의 급격한 반전·장면 전환 비교",
+      "kind": "문헌 종합",
+      "claim": "지침 비교표에서 반전·장면 전환을 시간 빈도 기준으로 비교한다.",
+      "value": ">3 transitions/1 s (고대비 항목)",
+      "condition": "일본 NHK/JBA 고대비 열; 저대비 열과 분리",
+      "limit": "표의 플래시 면적 열은 >25%이다. LUMI의 80%는 이 표의 국제 공통 임계값이 아니다.",
+      "location": "Table 1, p. 17:7",
+      "url": "https://doi.org/10.1145/3694790",
+      "card": "https://app.notion.com/p/4211ea0b98e681e49738eded53dafe90"
+    },
+    {
+      "id": "IRIS-1",
+      "title": "EA IRIS 연장 플래시 설정 기본값",
+      "kind": "도구 설정",
+      "claim": "2–3 flashes/s 대역의 연장 실패를 감지하는 공개 도구의 설정을 확인했다.",
+      "value": "MinTransitions=4, MaxTransitions=6, ExtendedFailWindow=5 s, ExtendedFailSeconds=4 s",
+      "condition": "휘도 및 적색에 대한 도구의 후방 1초 전이 카운트",
+      "limit": "표준·의학적 절단값이 아니다. LUMI의 잘라내기 방식 A와 같다고 보지 않는다.",
+      "location": "EA IRIS README / config/appsettings.json → TransitionTracker",
+      "url": "https://github.com/electronicarts/IRIS/blob/main/config/appsettings.json",
+      "card": "https://app.notion.com/p/4211ea0b98e681efa58ecf6dc4725768"
+    }
+  ]
+}
