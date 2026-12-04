@@ -12,10 +12,13 @@ if str(ROOT) not in sys.path:
 
 LABELS = ("휘도 플래시", "교집합", "빠른 장면 전환", "적색 플래시", "휘도 연장", "적색 연장", "정적 공간 패턴", "동적 공간 패턴")
 V1_FLASHY = ("휘도 플래시", "적색 플래시", "휘도 연장", "적색 연장", "교집합", "빠른 장면 전환")
-CHUNK_S, MAX_W = 20.0, 640
-MASK_CPD_LO = 0.15        # 감광 마스크에만 쓰는 무늬 공간주파수 하한(12-02 사용자 결정 '나': 판정 하한은 1 그대로 — 하한 제거 판정은 일상 영상 오탐 83/296)
-PATTERN_CPD_LO = 1.0                                                     # 1–10 cpd 유지(하한 제거는 일상 영상 오탐 83/296 — checks/judge/pattern_configs.md)
-PERCENTS = list(range(10, 91, 10))
+ANALYSIS_CHUNK_SECONDS = 20.0
+MAX_ANALYSIS_WIDTH_PX = 640
+# 시야각 1도 안에 들어가는 줄무늬 반복 횟수. 보정 마스크는 더 굵은 무늬까지 포함한다.
+MASK_MIN_CYCLES_PER_DEGREE = 0.15
+DETECTION_MIN_CYCLES_PER_DEGREE = 1.0
+DIMMING_PERCENTAGES = tuple(range(10, 100, 10))
+PATTERN_BLUR_MARGIN_SECONDS = 0.5
 
 
 def _device(device):
@@ -53,7 +56,7 @@ def _read_chunks(path, fps, ranges=None):
     import cv2
     import numpy as np
     cap = cv2.VideoCapture(str(path))
-    n = max(1, int(round(CHUNK_S * fps)))
+    n = max(1, int(round(ANALYSIS_CHUNK_SECONDS * fps)))
     buf, start, i = [], None, 0
     inside = (lambda k: True) if ranges is None else (lambda k: any(a <= k < b for a, b in ranges))
     try:
@@ -67,8 +70,8 @@ def _read_chunks(path, fps, ranges=None):
                         yield start, np.stack(buf)
                     buf, start = [], i
                 h, w = f.shape[:2]
-                if w > MAX_W:
-                    f = cv2.resize(f, (MAX_W, int(round(h * MAX_W / w))), interpolation=cv2.INTER_AREA)
+                if w > MAX_ANALYSIS_WIDTH_PX:
+                    f = cv2.resize(f, (MAX_ANALYSIS_WIDTH_PX, int(round(h * MAX_ANALYSIS_WIDTH_PX / w))), interpolation=cv2.INTER_AREA)
                 buf.append(f)
                 if len(buf) == n:
                     yield start, np.stack(buf); buf, start = [], None
@@ -127,7 +130,7 @@ def _g2(x, fps, f1, f2, pm, G, sig_unused=None, hazard_any=False, hazard_frames=
     M = flash_mask(GF.pixel_transitions(lum), f1)
     R = flash_mask(GF.red_transitions(xt)[0], f2)
     if pm["p1"] or pm["p2"] or hazard_any:                                    # 무늬 마스크: 패턴 위험이 없어도 이 조각에 위험이 있으면 만듦(12-02)
-        Gm = GridPatternJudge(h, w, cpd_lo=MASK_CPD_LO)                         # 마스크 전용 — 굵은 무늬(0.15 cpd~)까지. 판정은 G(1–10 cpd) 그대로
+        Gm = GridPatternJudge(h, w, cpd_lo=MASK_MIN_CYCLES_PER_DEGREE)                         # 마스크 전용 — 굵은 무늬(0.15 cpd~)까지. 판정은 G(1–10 cpd) 그대로
         hz = None if hazard_frames is None else _dilate(np.asarray(hazard_frames, bool)[:T], max(1, int(round(0.5 * fps))))
         step = max(1, int(round(0.25 * fps))); last = None
         for t in range(T):
@@ -193,7 +196,7 @@ def analyze(path, fps, hazard_labels, device, *, masks=False, on_chunk=None, ran
                 ex = extended_flash(f["transitions"], fps)
                 if ex["extended_dangerous"]:
                     cur[name] = _dilate(ex["extended_frames"].astype(bool), int(round(5 * fps)))[:n]
-        G = GridPatternJudge(h, w, cpd_lo=PATTERN_CPD_LO)
+        G = GridPatternJudge(h, w, cpd_lo=DETECTION_MIN_CYCLES_PER_DEGREE)
         k_t = max(1, int(fps // 30))                                            # 30 fps 넘는 영상은 패턴만 시간 솎음(깜빡임은 원래 fps)
         pm = judge_pattern_motion(x[::k_t], fps / k_t, G=G)
         if k_t > 1:
@@ -265,7 +268,7 @@ def hold(M8, fps, sec=0.5):
     return out
 
 
-FULL_FRAME_FRAC = 0.6      # 구간 안 한 순간에 동시에 위험한 그림 비율(중앙값)이 이 이상이면 그 구간은 화면 전체를 고르게 감광(구현 선택, 12-01)
+FULL_FRAME_COVERAGE = 60 / 100  # 구간 내 프레임별 위험 면적의 중앙값이 60% 이상이면 화면 전체를 감광한다.
 
 
 def regularize(M8, R8, fps, picture, full_frac=None, need=None, cuts=None):
@@ -301,7 +304,7 @@ def regularize(M8, R8, fps, picture, full_frac=None, need=None, cuts=None):
             un = (A[a0:a1] > 64).any(0)
             per = [(A[t] > 64)[pic].mean() for t in range(a0, a1) if A[t].any()]
             cov = float(np.median(per)) if per else 1.0                         # 한 순간에 동시에 위험한 그림 비율의 중앙값(합집합은 움직이면 커짐)
-            if cov >= (FULL_FRAME_FRAC if full_frac is None else full_frac):
+            if cov >= (FULL_FRAME_COVERAGE if full_frac is None else full_frac):
                 shape = pic.astype(np.float32)
                 mode = "전체"
             else:
@@ -367,8 +370,9 @@ def passes(res, hazard_labels):
     return not any(res["labels"][l].any() for l in hazard_labels) and not res["v1_flashy"].any()
 
 
-BLUR_SIGMAS = (0.8, 1.2, 1.8)   # (1.2.2) 패턴 프레임 흐림 σ(640 폭 기준 px) 단계 — 각 단계마다 감광률 이분 탐색, 통과하면 멈춤(실험: 합성 66/72·Kaya 4/4 가 0.8 에서 통과)
-RED_TARGET_RATIO = 0.75   # 포화 빨강(선형 R/(R+G+B) ≥ 0.8, WCAG·ITU 적색 정의)만 이 비율까지 필요한 만큼 채도를 낮춤 — 빨강은 남김(12-02 사용자 확인: 완전 무채색은 오히려 어색)
+BLUR_SIGMAS_PX_AT_640 = (0.8, 1.2, 1.8)  # 640픽셀 폭 기준 가우시안 표준편차(픽셀)
+SATURATED_RED_SHARE = 80 / 100
+TARGET_RED_SHARE = 75 / 100  # 선형 RGB 합계에서 빨강이 차지하는 목표 비율
 
 
 _BLUR_K = {}
@@ -417,9 +421,9 @@ def render(source, target, fps, M8, R8, percent, encoder_factory, timing, on_fra
                     if R8[t].any():
                         wr = upsample_weight_mask(R8[t], target_width=w, target_height=h)
                         Y = 0.0722 * L[..., 0] + 0.7152 * L[..., 1] + 0.2126 * L[..., 2]
-                        S = L.sum(-1); Rl = L[..., 2]; t_ = RED_TARGET_RATIO
+                        S = L.sum(-1); Rl = L[..., 2]; t_ = TARGET_RED_SHARE
                         den = (Rl - Y) - t_ * (S - 3 * Y)
-                        k = np.where((Rl > (0.8 - 1e-6) * S) & (np.abs(den) > 1e-9), (3 * t_ * Y - Y) / np.where(np.abs(den) > 1e-9, den, 1), 1.0)
+                        k = np.where((Rl > (SATURATED_RED_SHARE - 1e-6) * S) & (np.abs(den) > 1e-9), (3 * t_ * Y - Y) / np.where(np.abs(den) > 1e-9, den, 1), 1.0)
                         k = np.clip(k, 0.0, 1.0)                                # 남길 채도 비율: 포화 빨강만 0.75 까지 — 나머지 픽셀은 1(그대로)
                         k = 1.0 - wr * (1.0 - k)
                         L = Y[..., None] + (L - Y[..., None]) * k[..., None]   # 밝기 유지
@@ -437,7 +441,7 @@ def render(source, target, fps, M8, R8, percent, encoder_factory, timing, on_fra
         cap.release()
 
 
-def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, deadline, helpers):
+def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, deadline, helpers):
     """helpers = b2_video 의 probe·source_timing·candidate_encoder·AnalysisProgress (플레이어와 같은 인코딩·시간축)."""
     from tempfile import TemporaryDirectory
     from time import monotonic
@@ -486,8 +490,8 @@ def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, 
     for label in ("정적 공간 패턴", "동적 공간 패턴"):
         if label in labels:
             pattern_frames |= orig["labels"][label][:frame_count]
-    pattern_frames = _dilate(pattern_frames, int(round(0.5 * fps)))
-    blur_sigmas = BLUR_SIGMAS if pattern_frames.any() else (0.0,)
+    pattern_frames = _dilate(pattern_frames, int(round(PATTERN_BLUR_MARGIN_SECONDS * fps)))
+    blur_sigmas = BLUR_SIGMAS_PX_AT_640 if pattern_frames.any() else (0.0,)
     has_mask = bool(Mr.any() or Rr.any())
 
     def enc(src, target, width, height, fps_, timing_, on_frame):
@@ -495,7 +499,8 @@ def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, 
 
     verified = []
     used_family = None
-    with TemporaryDirectory(prefix="lumi12-", dir=destination.parent) as directory:
+    used_pattern_blur = False
+    with TemporaryDirectory(prefix="lumi20-", dir=destination.parent) as directory:
         work = Path(directory)
         tried = {}
 
@@ -523,9 +528,9 @@ def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, 
             if chk["T"] != frame_count:
                 raise ValueError("루미 2.0 재검사에서 일부 프레임을 확인하지 못했습니다.")
             ok = passes(chk, labels)
-            if os.getenv("LUMI12_DEBUG"):
+            if os.getenv("LUMI20_DEBUG") or os.getenv("LUMI12_DEBUG"):
                 left = {l: round(float(chk["labels"][l].sum()) / fps, 2) for l in labels if chk["labels"][l].any()}
-                sys.stderr.write("LUMI12_TRY " + __import__("json").dumps({"family": fam, "percent": p, "G_left_sec": left,
+                sys.stderr.write("LUMI20_TRY " + __import__("json").dumps({"family": fam, "percent": p, "G_left_sec": left,
                                  "B2_flash_left_sec": round(float(chk["v1_flashy"].sum()) / fps, 2)}, ensure_ascii=False) + chr(10))
             tried[(fam, p)] = (ok, path)
             if not ok:
@@ -542,35 +547,39 @@ def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, 
             candidates = [(name, mask, red, sigma) for name, mask, red in families for sigma in blur_sigmas]
             # Each family/blur setting tries its strongest value first. Only
             # the first passing setting proceeds to the binary search.
-            max_trials = len(candidates) + math.ceil(math.log2(len(PERCENTS)))
+            max_trials = len(candidates) + math.ceil(math.log2(len(DIMMING_PERCENTAGES)))
             for name, M8, R8, sigma in candidates:
                 fam = f"{name}·흐림{sigma}" if sigma else name
                 if deadline - monotonic() < 60:
                     break
-                lo, hi = 0, len(PERCENTS) - 1
+                lo, hi = 0, len(DIMMING_PERCENTAGES) - 1
                 a = 32 + 60 * slot // max_trials; b = 32 + 60 * (slot + 1) // max_trials; slot += 1
-                if not test(fam, M8, R8, PERCENTS[hi], a, b, sigma):
+                if not test(fam, M8, R8, DIMMING_PERCENTAGES[hi], a, b, sigma):
                     continue
                 best = hi
                 while lo < hi and deadline - monotonic() > 60:
                     mid = (lo + hi) // 2
                     a = 32 + 60 * slot // max_trials; b = 32 + 60 * (slot + 1) // max_trials; slot += 1
-                    if test(fam, M8, R8, PERCENTS[mid], a, b, sigma):
+                    if test(fam, M8, R8, DIMMING_PERCENTAGES[mid], a, b, sigma):
                         best, hi = mid, mid
                     else:
                         lo = mid + 1
                 verified = sorted((p, path) for (f, p), (ok, path) in tried.items() if f == fam and ok)
                 used_family = fam
+                used_pattern_blur = sigma > 0
                 break
         progress.update(97, "검증 결과 저장 중")
         out = []
         for i, (p, path) in enumerate(verified):
             target = destination if i == 0 else destination.with_name(f"strength-{p}.mp4")
             path.replace(target)
-            out.append({"reduction_percent": p, "output_path": str(target)})
+            choice = {"reduction_percent": p, "output_path": str(target)}
+            if used_pattern_blur:
+                choice["corrections"] = ["pattern"]
+            out.append(choice)
     result = {"danger_segments": segs, "verified_strengths": out, **scope}
-    if os.getenv("LUMI12_DEBUG"):
-        sys.stderr.write("LUMI12_REG " + __import__("json").dumps({"regions": reg_info, "family": used_family}, ensure_ascii=False) + chr(10))
+    if os.getenv("LUMI20_DEBUG") or os.getenv("LUMI12_DEBUG"):
+        sys.stderr.write("LUMI20_REG " + __import__("json").dumps({"regions": reg_info, "family": used_family}, ensure_ascii=False) + chr(10))
     if out:
         return {"kind": "video", "output_path": str(destination), "processed_danger_segments": [], **result}
     return {"kind": "detection", **result}

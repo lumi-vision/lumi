@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from server import b2_runtime, integrations, skip_captions
-from server.contracts import REFERENCE_MODELS, RUNNER_HAZARD_TYPES, RUNNER_MODELS, LUMI12_ID, JobRequest, ROI_ID, ROI_MODEL
+from server.contracts import REFERENCE_MODELS, RUNNER_HAZARD_TYPES, RUNNER_MODELS, LUMI20_ID, JobRequest, ROI_ID, ROI_MODEL
 from server.db import Store, now
 from server.hazard_chat import HazardQuestion, playback_event
 from server.subtitles import normalize
@@ -226,7 +226,7 @@ def create_app(data_dir=None):
                 stage = "보정본 재검사 통과" if result["kind"] == "video" else "보정본에 점멸 남음"
             elif job.get("model_id") in RUNNER_MODELS:
                 choices = result.get("verified_strengths", [])
-                stage = f'완료 · 미검출 후보 {len(choices)}개' if choices else "완료 · 미검출 후보 없음"
+                stage = f'재검사 통과 · 보정본 {len(choices)}개' if choices else "검사 완료 · 재검사를 통과한 보정본 없음"
             if hazard_types:
                 stage += f" · 선택 {len(hazard_types)}유형"
             store.patch("jobs", job_id, status="completed", progress=100, stage=stage, result=result,
@@ -536,10 +536,10 @@ def create_app(data_dir=None):
     async def jobs(video_id: str | None = None):
         rows = [job for job in store.all("jobs") if video_id is None or job["video_id"] == video_id]
         for job in rows:
-            if job.get("model_id") == LUMI12_ID:
+            if job.get("model_id") == LUMI20_ID:
                 for field in ("stage", "error"):
                     if job.get(field):
-                        job[field] = job[field].replace("루미 1.2", RUNNER_MODELS[LUMI12_ID]["name"])
+                        job[field] = job[field].replace("루미 1.2", RUNNER_MODELS[LUMI20_ID]["name"])
         return rows
 
     @app.post("/api/jobs", status_code=202)

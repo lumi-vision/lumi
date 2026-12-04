@@ -7,10 +7,11 @@ B2_ID = "lumi-partial-b2"
 B2_MODEL = {"id": B2_ID, "name": "루미 1.0", "format": "b2", "input_range": "0_1", "builtin": True}
 LUMI11_ID = "lumi-partial-1-1"
 LUMI11_MODEL = {**B2_MODEL, "id": LUMI11_ID, "name": "루미 1.1"}
-LUMI12_ID = "lumi-grid-1-2"
-LUMI12_MODEL = {**B2_MODEL, "id": LUMI12_ID, "name": "루미 2.0"}
-B2_MODELS = {B2_ID: B2_MODEL, LUMI11_ID: LUMI11_MODEL, LUMI12_ID: LUMI12_MODEL}
-B2_VERSIONS = {B2_ID: "1.0", LUMI11_ID: "1.1", LUMI12_ID: "1.2"}
+# 저장된 작업과 기존 API 클라이언트가 사용하는 영구 식별자.
+LUMI20_ID = "lumi-grid-1-2"
+LUMI20_MODEL = {**B2_MODEL, "id": LUMI20_ID, "name": "루미 2.0"}
+B2_MODELS = {B2_ID: B2_MODEL, LUMI11_ID: LUMI11_MODEL, LUMI20_ID: LUMI20_MODEL}
+B2_VERSIONS = {B2_ID: "1.0", LUMI11_ID: "1.1", LUMI20_ID: "2.0"}
 APPLE_ID = "reference-apple"
 DC_ID = "reference-dc"
 REFERENCE_MODELS = {
@@ -24,7 +25,7 @@ HazardType = Literal[
     "휘도 연장", "적색 연장", "정적 공간 패턴", "동적 공간 패턴",
 ]
 HAZARD_TYPES = get_args(HazardType)
-B2_HAZARD_TYPES = {B2_ID: HAZARD_TYPES[:-1], LUMI11_ID: HAZARD_TYPES, LUMI12_ID: HAZARD_TYPES}
+B2_HAZARD_TYPES = {B2_ID: HAZARD_TYPES[:-1], LUMI11_ID: HAZARD_TYPES, LUMI20_ID: HAZARD_TYPES}
 RUNNER_HAZARD_TYPES = {**B2_HAZARD_TYPES, APPLE_ID: ("휘도 플래시",), DC_ID: ("휘도 플래시", "적색 플래시")}
 HazardSelection = Annotated[list[HazardType], Field(min_length=1, max_length=len(HAZARD_TYPES))]
 ROI_ID = "lumi-spectral-roi-1-2"

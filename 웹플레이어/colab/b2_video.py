@@ -422,13 +422,13 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
         return process(source, destination, version, analysis_mode, hazard_types, report=report,
                        helpers=(probe_timeline, source_timing, candidate_encoder, AnalysisProgress,
                                 publish_original_intervals, thin_curve))
-    if version == "1.2":
+    if version in {"2.0", "1.2"}:  # 이전 실행기에서도 같은 모델을 호출할 수 있다.
         if __package__:
-            from .lumi12.engine import process_lumi12
+            from .lumi20.engine import process_lumi20
         else:
-            from lumi12.engine import process_lumi12
+            from lumi20.engine import process_lumi20
 
-        return process_lumi12(
+        return process_lumi20(
             source, destination, analysis_mode, hazard_types, report=report, deadline=deadline,
             helpers={"probe": probe, "probe_timeline": probe_timeline, "source_timing": source_timing, "candidate_encoder": candidate_encoder,
                      "AnalysisProgress": AnalysisProgress, "publish_original_intervals": publish_original_intervals},
