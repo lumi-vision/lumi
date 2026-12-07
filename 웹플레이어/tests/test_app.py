@@ -25,9 +25,11 @@ def video(client, name="clip.mp4"):
 
 
 def model(client, name="first.onnx"):
-    response = client.post("/api/models", files={"file": (name, b"test-weights")}, data={"name": name})
-    assert response.status_code == 201
-    return response.json()
+    # Simulate an existing model provisioned on the server.
+    return client.app.state.store.put("models", {
+        "id": name.split(".")[0], "name": name, "filename": name, "extension": ".onnx",
+        "format": "onnx", "input_range": "0_1", "created_at": "2026-01-01T00:00:00Z",
+    })
 
 
 def wait_for(client, job_id, states=("completed", "failed")):
@@ -46,6 +48,30 @@ def test_upload_media_and_reject_bad_files(client):
     assert client.post("/api/videos", files={"file": ("payload.exe", b"x")}).status_code == 415
     assert client.post("/api/videos", files={"file": ("empty.mp4", b"")}).status_code == 400
     assert client.get("/api/videos/missing/media").status_code == 404
+
+
+def test_clear_history_deletes_only_selected_finished_results(client, tmp_path):
+    original, other = video(client), video(client, "other.mp4")
+
+    def add_caption(item):
+        response = client.post(f"/api/videos/{item['id']}/subtitles", files={
+            "file": ("clip.srt", b"1\n00:00:00,100 --> 00:00:01,000\nHello\n"),
+        })
+        assert response.status_code == 201
+        return response.json()
+
+    gone, kept, unrelated = add_caption(original), add_caption(original), add_caption(other)
+    client.app.state.store.put("jobs", {"id": "active-test", "video_id": original["id"], "status": "running"})
+    path = f"/api/videos/{original['id']}/history/clear"
+    ids = [gone["id"], unrelated["id"], "active-test"]
+    assert client.post(path, json=ids).json() == {"removed": 1}
+    assert client.post(path, json=ids).json() == {"removed": 0}
+    assert client.get(gone["result"]["url"]).status_code == 404
+    assert not (tmp_path / "results" / gone["id"]).exists()
+    assert gone["id"] not in {job["id"] for job in client.get("/api/jobs").json()}
+    assert client.get(original["url"]).status_code == 200
+    assert all(client.get(job["result"]["url"]).status_code == 200 for job in (kept, unrelated))
+    assert client.app.state.store.get("jobs", "active-test")["status"] == "running"
 
 
 def test_delete_video_removes_only_its_saved_files_and_jobs(client, tmp_path):
@@ -445,12 +471,14 @@ def test_unfinished_jobs_are_marked_interrupted(tmp_path, monkeypatch):
 def test_frontend_loads_without_embedded_fake_data(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert "model-dialog" in response.text
+    assert 'id="model-dialog"' not in response.text
+    assert 'id="result-status"' not in response.text
+    assert client.post("/api/models").status_code == 405
     assert client.get("/assets/app.js").status_code == 200
     assert client.get("/assets/styles.css").status_code == 200
     models = client.get("/api/models").json()
     assert [(model["name"], model["runnable"]) for model in models] == [
-        ("루미 1.0", False), ("루미 1.1", False), ("루미 2.0", False),
+        ("루미 1.0", False), ("루미 1.1", False), ("루미 1.2", False),
         ("선행모델(APPLE)", False), ("선행모델(D&C)", False),
     ]
 

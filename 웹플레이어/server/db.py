@@ -55,18 +55,7 @@ class Store:
                 conn.execute("INSERT OR REPLACE INTO items VALUES (?,?,?)", (collection, item_id, body))
             return item
 
-    def clear_job_history(self, video_id, job_ids):
-        with self.connection() as conn:
-            changed = conn.execute("""
-                UPDATE items SET body = json_set(body, '$.history_hidden', json('true'))
-                WHERE collection = 'jobs' AND id IN (SELECT value FROM json_each(?))
-                  AND json_extract(body, '$.video_id') = ?
-                  AND json_extract(body, '$.status') IN ('completed', 'failed', 'cancelled')
-                  AND COALESCE(json_extract(body, '$.history_hidden'), 0) = 0
-            """, (json.dumps(job_ids), video_id))
-            return changed.rowcount
-
-    def remove_videos(self, video_ids, job_ids):
+    def remove_saved_items(self, video_ids, job_ids):
         with self.connection() as conn:
             conn.executemany(
                 "DELETE FROM items WHERE collection=? AND id=?",
