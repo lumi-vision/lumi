@@ -1,0 +1,250 @@
+{
+  "documents": [
+    {
+      "id": "ITU",
+      "title": "ITU-R BT.1702-3 (2023)",
+      "filename": "ITU.pdf",
+      "download": "https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1702-3-202311-I%21%21PDF-E.pdf",
+      "url": "https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1702-3-202311-I%21%21PDF-E.pdf",
+      "sha256": "9d1167de5553a82c633020a44b5f729118e90ff6536a3b519f1813e235437bf2",
+      "passages": [
+        [
+          5,
+          "3",
+          "Annex 1 · Guideline 1",
+          [
+            "ITU-1"
+          ],
+          "A potentially harmful flash occurs",
+          "Irrespective of luminance"
+        ],
+        [
+          5,
+          "3",
+          "Annex 1 · Guideline 1",
+          [
+            "ITU-2"
+          ],
+          "Irrespective of luminance",
+          "Isolated single"
+        ],
+        [
+          5,
+          "3",
+          "Annex 1 · Guideline 1",
+          [
+            "ITU-2",
+            "ITU-3"
+          ],
+          "Isolated single",
+          "Rapidly changing image sequences"
+        ],
+        [
+          5,
+          "3",
+          "Annex 1 · Guideline 1",
+          [
+            "ITU-7"
+          ],
+          "Rapidly changing image sequences",
+          "It should be noted"
+        ],
+        [
+          5,
+          "3",
+          "Annex 1 · Guideline 1",
+          [
+            "ITU-5"
+          ],
+          "It should be noted",
+          "Guideline 2"
+        ],
+        [
+          8,
+          "6",
+          "Annex 1 · Attachment 1",
+          [
+            "ITU-4"
+          ],
+          "The following additional guidance",
+          "Annex 2"
+        ]
+      ],
+      "publication_title": "ITU-R BT.1702-3 (2023) · Guidance for the reduction of photosensitive epileptic seizures caused by television"
+    },
+    {
+      "id": "JOR",
+      "title": "Jordan & Vanderheiden (2024)",
+      "filename": "3694790.pdf",
+      "url": "https://doi.org/10.1145/3694790",
+      "sha256": "f31b53134060e707ed018c16496db2a9138ffd2d3c6840cf91c70c577bf71474",
+      "passages": [
+        [
+          20,
+          "17:20",
+          "§6.4.1",
+          [
+            "JOR-1"
+          ],
+          "There is no experimental data specific",
+          "6.4.2 Synchronicity"
+        ],
+        [
+          20,
+          "17:20",
+          "§6.4.2",
+          [
+            "JOR-2"
+          ],
+          "6.4.2 Synchronicity",
+          "ACM Transactions"
+        ],
+        [
+          21,
+          "17:21",
+          "§6.4.3",
+          [
+            "JOR-3"
+          ],
+          "6.4.3 Maximum Rate",
+          "ACM Transactions"
+        ],
+        [
+          25,
+          "17:25",
+          "§6.5.4",
+          [
+            "JOR-5"
+          ],
+          "There is also an open question about dark",
+          "6.5.5 Thresholds"
+        ],
+        [
+          25,
+          "17:25",
+          "§6.5.5",
+          [
+            "JOR-6"
+          ],
+          "6.5.5 Thresholds",
+          "6.5.6 Effects"
+        ]
+      ],
+      "publication_title": "Jordan & Vanderheiden (2024) · International Guidelines for Photosensitive Epilepsy: Gap Analysis and Recommendations"
+    },
+    {
+      "id": "W05",
+      "title": "Wilkins et al. (2005)",
+      "filename": "Wilkins-2005.pdf",
+      "url": "https://doi.org/10.1111/j.1528-1167.2005.01405.x",
+      "sha256": "e459869749c5e1586b82927bd34c004ef9522420502d015d6b876101a48a998f",
+      "passages": [
+        [
+          6,
+          "1217",
+          "Pattern duration",
+          [
+            "W05-1"
+          ],
+          "Pattern duration",
+          "A suggested rewording"
+        ],
+        [
+          6,
+          "1217",
+          "Suggested rewording",
+          [
+            "W05-2"
+          ],
+          "A suggested rewording",
+          "Protection afforded by the guidelines"
+        ]
+      ],
+      "publication_title": "Wilkins, Emmett & Harding (2005) · Characterizing the Patterned Images That Precipitate Seizures and Optimizing Guidelines To Prevent Them"
+    },
+    {
+      "id": "F25",
+      "title": "Fisher et al. · Visually-provoked seizures",
+      "filename": "Fisher-consensus.pdf",
+      "url": "https://doi.org/10.1111/epi.18702",
+      "sha256": "e7db7a1a70cef963738388dac4a8d25ef9d906bd7073debf28b53e2bab38a53b",
+      "passages": [
+        [
+          11,
+          "575",
+          "§5.7 · Overview for designers",
+          [
+            "F25-1"
+          ],
+          "A subset of light",
+          "In the UK"
+        ]
+      ],
+      "publication_title": "Fisher et al. · Visually-provoked seizures: Consensus of the Epilepsy Foundation Working Group"
+    },
+    {
+      "id": "W05-AM",
+      "title": "Wilkins et al. (2005) · 저자 공개 원고",
+      "publication_title": "Wilkins, Emmett & Harding (2005) · Characterizing the Patterned Images That Precipitate Seizures and Optimizing Guidelines To Prevent Them (저자 공개 원고)",
+      "alternate_for": "W05",
+      "filename": "Wilkins-2005-author-manuscript.pdf",
+      "url": "https://visualstress.info/2005-169.pdf",
+      "download": "https://visualstress.info/2005-169.pdf",
+      "sha256": "74a0b8bda1ded3de3007196745a2a83afc8345d0831911bfd543fbbb04900a19",
+      "passages": [
+        [
+          9,
+          "9",
+          "Pattern duration",
+          [
+            "W05-1"
+          ],
+          "The response to patterns is probabilistic",
+          "A suggested rewording"
+        ],
+        [
+          10,
+          "10",
+          "Suggested rewording",
+          [
+            "W05-2"
+          ],
+          "When the light and dark stripes",
+          "If the pattern is such as to produce"
+        ]
+      ]
+    }
+  ],
+  "passage_metadata": {
+    "PDF-ITU-1": {
+      "subject": "밝고 어두운 화면이 번갈아 번쩍일 때 밝기의 차이와 휘도 대비"
+    },
+    "PDF-ITU-2": {
+      "subject": "포화된 붉은색으로 바뀌거나 빠져나오는 적색 점멸",
+      "rules": [
+        "O04"
+      ]
+    },
+    "PDF-ITU-3": {
+      "subject": "화면 일부만 번쩍일 때의 면적 기준. 점멸이 차지하는 화면 크기, 동시에 깜빡이는 범위, 빈도와 시간 간격"
+    },
+    "PDF-ITU-4": {
+      "subject": "빠른 컷 편집으로 화면이 바뀔 때 밝기 점멸이 함께 생기는 경우"
+    },
+    "PDF-ITU-5": {
+      "subject": "점멸이 여러 초 동안 계속 이어질 때의 지속 시간과 누적 위험의 불확실성"
+    },
+    "PDF-ITU-6": {
+      "subject": "정지한 규칙적 줄무늬의 개수, 밝기와 면적, 움직임의 조건"
+    }
+  },
+  "topics": {
+    "O01": "밝은 빛과 어두운 화면이 번갈아 번쩍인다. 밝아졌다 어두워지는 깜빡임, 화면 밝기와 휘도의 변화.",
+    "O02": "화면이 번쩍이는 시점과 화면 전체가 바뀌는 시점이 겹친다. 동시에 감지된 두 종류의 변화, 밝기 점멸과 빠른 컷이 겹친 구간.",
+    "O03": "화면이 연달아 확확 바뀐다. 아주 빠른 컷 편집과 잦은 화면 교체, 넓은 면적의 영상 변화.",
+    "O04": "빨간빛이 번쩍이며 붉은색이 켜졌다 꺼진다. 짧은 적색 점멸과 포화 빨강.",
+    "O05": "밝기가 한동안 계속 깜빡인다. 오래 이어지는 밝은 빛의 점멸과 지속 시간.",
+    "O06": "빨간 불빛이 오랫동안 깜빡인다. 몇 초간 계속되는 붉은색 점멸과 지속 시간.",
+    "O07": "멈춰 있는 흑백 줄무늬가 빽빽하게 반복된다. 깜빡이지 않는 줄무늬, 밝고 어두운 띠가 반복되는 고정된 무늬."
+  }
+}
