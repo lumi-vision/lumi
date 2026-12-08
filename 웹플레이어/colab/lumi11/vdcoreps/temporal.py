@@ -159,7 +159,7 @@ class TemporalTransitionEngine:
     def __init__(self, fps_spec: FPSWindowSpec, pse: PSEConfig = PSEConfig()) -> None:
         self.fps_spec = fps_spec
         self.pse = pse
-        self._refs: deque[_FrameRefItem] = deque(maxlen=max(2, fps_spec.k_trans + 2))
+        self._refs: deque[_FrameRefItem] = deque()  # update() expires references by their actual presentation time
 
         self.lum_flash_state = _AlternatingChannelState(
             area_threshold=pse.flash_area_min,
@@ -469,10 +469,11 @@ def build_iris_extended_mask(
     counts_1s: np.ndarray,
     fps_spec: FPSWindowSpec,
     pse: PSEConfig,
+    boundaries=None,
 ) -> np.ndarray:
     """EA IRIS 5-second extended flash detector (4..6 transitions/s for >=4.0s within 5.0s)."""
     mask = np.zeros(total_frames, dtype=bool)
-    if total_frames < fps_spec.w_5s or not events:
+    if not events or (boundaries is None and total_frames < fps_spec.w_5s):
         return mask
 
     in_band = (
@@ -487,10 +488,21 @@ def build_iris_extended_mask(
 
     w5 = fps_spec.w_5s
     w4 = fps_spec.w_4s
-    for end_idx in range(w5 - 1, total_frames):
-        start_win_idx = end_idx - w5 + 1
-        active_cnt = int(prefix[end_idx + 1] - prefix[start_win_idx])
-        if active_cnt >= w4:
+    if boundaries is not None:
+        prefix_sec = np.r_[0., np.cumsum(in_band * np.diff(boundaries))]
+    for end_idx in range(w5 - 1 if boundaries is None else 0, total_frames):
+        if boundaries is None:
+            start_win_idx = end_idx - w5 + 1
+            sustained = prefix[end_idx + 1] - prefix[start_win_idx] >= w4
+        else:
+            start = boundaries[end_idx + 1] - pse.extended_window_sec
+            if start < boundaries[0] - 1e-9:
+                continue
+            start_win_idx = max(0, int(np.searchsorted(boundaries, start, side="right")) - 1)
+            active = prefix_sec[end_idx + 1] - prefix_sec[start_win_idx]
+            active -= in_band[start_win_idx] * (start - boundaries[start_win_idx])
+            sustained = active + 1e-9 >= pse.extended_active_sec
+        if sustained:
             t_start = timestamps_ms[end_idx] - win_ms
             pos = int(np.searchsorted(ev_times, t_start, side="left"))
             if pos < len(events) and ev_times[pos] <= timestamps_ms[end_idx] + 1e-6:

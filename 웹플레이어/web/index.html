@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><title>LUMI — 플레이어</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/styles.css"><script defer src="/assets/danger-skip.js"></script><script defer src="/assets/app.js"></script></head><body>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><title>LUMI 플레이어</title><link rel="icon" type="image/png" sizes="64x64" href="/assets/icon-light.png" data-light="/assets/icon-light.png" data-dark="/assets/icon-dark.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/touch-icon.png">
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><script defer src="/assets/danger-skip.js"></script><script defer src="/assets/app.js"></script></head><body>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
@@ -17,21 +20,32 @@
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h7l3 3h8v13H3Z"/></symbol>
 <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
-<symbol id="i-wide" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6m10-6v6"/></symbol>
+<symbol id="i-wide" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M5 12h14m-11-3-3 3 3 3m8-6 3 3-3 3"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6m-7 3-2 2a4 4 0 0 0 6 6l3-3m-6-10 3-3a4 4 0 0 1 6 6l-2 2"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="m9.8 3-.6 2-2 .9-1.9-.6-2 3.4 1.4 1.5-.2 1.8.2 1.8-1.4 1.5 2 3.4 1.9-.6 2 .9.6 2h4.4l.6-2 2-.9 1.9.6 2-3.4-1.4-1.5.2-1.8-.2-1.8 1.4-1.5-2-3.4-1.9.6-2-.9-.6-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-waveform" viewBox="0 0 24 24"><path d="M2 12h4l2-6 4 13 3-15 3 8h4"/></symbol>
+<symbol id="i-text-size" viewBox="0 0 24 24"><path d="M2 6h12M8 6v13m6-9h8m-4 0v9"/></symbol>
+<symbol id="i-compact" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M4 12h6m-3-3 3 3-3 3m13-3h-6m3-3-3 3 3 3"/></symbol>
 </defs></svg>
 <div class="app-shell">
 <header class="site-header">
 <div class="header-content">
-<a href="#" class="brand" id="brand-home" aria-label="LUMI 홈">LUMI</a>
+<a href="#" class="brand" id="brand-home" aria-label="LUMI 홈">
+  <img class="brand-light" src="/assets/logo-light.png" alt="" width="58" height="46">
+  <img class="brand-dark" src="/assets/logo-dark.png" alt="" width="58" height="46">
+</a>
 
 <nav aria-label="메인 메뉴">
 <button class="nav-item active" id="nav-player" aria-current="page" aria-label="플레이어"><svg><use href="#i-video"/></svg><span>플레이어</span></button>
 <button class="nav-item" id="nav-library" aria-label="영상 보관함"><svg><use href="#i-folder"/></svg><span>영상 보관함</span><b class="nav-count" id="video-count">0</b></button>
 <button class="nav-item" id="nav-models" aria-label="모델 관리"><svg><use href="#i-layers"/></svg><span>모델 관리</span><b class="nav-count" id="model-count">0</b></button>
 </nav>
-<div class="header-actions"><button class="button primary" id="upload-button"><svg><use href="#i-plus"/></svg>영상 불러오기</button></div>
-<div class="connection-status"><strong id="connection-title">연결 확인 중</strong><span id="connection-detail">잠시만 기다려 주세요</span></div>
+<div class="header-actions">
+<button type="button" class="connection-status" id="connection-status" title="모델 관리 열기" aria-haspopup="dialog"><i class="status-dot" aria-hidden="true"></i><strong id="connection-title">연결 확인 중</strong><span id="connection-detail" hidden>잠시만 기다려 주세요</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-pressed="false" aria-label="다크 모드" title="다크 모드"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+<button class="button primary" id="upload-button"><svg><use href="#i-plus"/></svg>영상 추가</button></div>
 </div>
 </header>
 <div class="workspace">
@@ -40,12 +54,11 @@
 <section class="page-heading"><h1 id="page-title">플레이어</h1></section>
 <input type="file" id="video-file" accept=".mp4,.webm,.mov,.m4v,video/mp4,video/webm" hidden>
 <div class="player-layout" id="player-view">
-<div class="player-card">
 <div class="risk-timeline-status" id="risk-timeline-status" role="status" hidden></div>
+<div class="player-card">
 <div class="stage-shell" id="stage-shell"><div class="stage" id="stage">
 <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="영상 파일 선택 또는 끌어 놓기">
-<div class="empty-art" aria-hidden="true"><svg><use href="#i-video"/></svg></div>
-<h2>영상을 끌어 놓으세요</h2><span class="button secondary empty-upload"><svg><use href="#i-upload"/></svg>파일 선택</span><span class="format-hint">MP4 · WEBM · MOV</span>
+<h2><span class="copy-pointer">영상을 끌어다 놓으세요</span><span class="copy-touch">영상을 선택하세요</span></h2><span class="button empty-upload"><svg aria-hidden="true"><use href="#i-folder"/></svg>파일 선택</span><span class="format-hint">MP4, WEBM, MOV</span>
 </div>
 <div class="video-pane" id="main-pane" hidden><span class="video-label" id="main-label">원본</span><video id="video" playsinline preload="metadata"></video><div class="mask-layer" id="main-mask"></div><button class="center-play" id="center-play" aria-label="재생"><svg><use href="#i-play"/></svg></button></div>
 <div class="video-pane" id="compare-pane" hidden><span class="video-label result-label">처리 결과</span><video id="compare-video" playsinline muted preload="metadata"></video><div class="mask-layer" id="compare-mask"></div></div>
@@ -60,23 +73,26 @@
 <div class="upload-progress" id="upload-progress" hidden><span id="upload-label">업로드 중</span><span id="upload-percent">0%</span><div><i id="upload-bar"></i></div></div>
 </div><div class="transport" id="transport">
 <div class="seek-wrap" id="seek-wrap">
+  <svg id="seek-risk-curve" class="seek-risk-curve" viewBox="0 0 1000 40" preserveAspectRatio="none" role="img" aria-label="시간에 따른 종합 위험도" hidden><title>종합 위험도 (0–100)</title><path class="curve-fill"/><path class="curve-line"/></svg>
   <input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="재생 위치" aria-describedby="risk-timeline-status" disabled>
   <div class="risk-timeline" id="risk-timeline" role="group" aria-label="위험 구간 선택" hidden></div>
   <div class="risk-timeline-tooltip" id="risk-timeline-tooltip" aria-hidden="true" hidden></div>
 </div>
-<div class="transport-row"><div class="transport-group"><button class="icon-button" id="play" aria-label="재생" disabled><svg><use href="#i-play"/></svg></button><span class="time"><span id="current-time">00:00</span><span>/</span><span id="duration">00:00</span></span><span class="control-divider"></span><button class="icon-button" id="mute" aria-label="음소거" disabled><svg><use href="#i-volume"/></svg></button><input class="volume" id="volume" type="range" min="0" max="1" value="0.8" step="0.05" aria-label="음량" disabled></div><div class="transport-group"><select id="speed" aria-label="재생 속도" disabled><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select><button class="icon-button" id="fullscreen" aria-label="전체 화면" disabled><svg><use href="#i-expand"/></svg></button></div></div></div></div>
-<div class="player-meta"><div class="file-heading"><span class="file-indicator"></span><span id="active-filename">새로운 영상</span></div><span class="pill" id="resolution">대기</span></div>
-<div class="view-toolbar"><div class="segmented" aria-label="보기 방식"><button data-view="original" class="selected" aria-pressed="true">원본</button><button data-view="result" aria-pressed="false" disabled>보정본</button><button data-view="compare" aria-pressed="false" disabled>비교 보기</button></div><span class="result-status" id="result-status" role="status" hidden></span><a id="download-result" class="icon-button download-link" aria-label="처리 결과 다운로드" hidden><svg><use href="#i-download"/></svg></a><button id="wide-view" class="icon-button wide-button" aria-label="넓게 보기" title="넓게 보기" aria-pressed="false"><svg><use href="#i-wide"/></svg></button></div>
-</div>
-<aside class="settings-panel" aria-label="시청 설정">
-<div class="panel-heading"><h2>시청 설정</h2></div>
-<section class="setting-section"><div class="setting-title"><span>처리 모델</span><button class="mini-button" id="add-model" aria-label="모델 추가"><svg><use href="#i-plus"/></svg></button></div><div class="model-select-wrap"><svg><use href="#i-layers"/></svg><select id="model-select" aria-label="처리 모델 선택"><option value="">모델을 추가해 주세요</option></select><svg class="select-chevron"><use href="#i-chevron"/></svg></div><div class="model-meta"><span id="model-format">선택된 모델 없음</span><span class="soft-badge" id="model-state">미선택</span></div>
+<div class="transport-row"><div class="transport-group"><button class="icon-button" id="play" aria-label="재생" disabled><svg><use href="#i-play"/></svg></button><span class="time"><span id="current-time">00:00</span><span>/</span><span id="duration">00:00</span></span><span class="control-divider"></span><button class="icon-button" id="mute" aria-label="음소거" disabled><svg><use href="#i-volume"/></svg></button><input class="volume" id="volume" type="range" min="0" max="1" value="0.8" step="0.05" aria-label="음량" disabled></div><div class="transport-group"><select id="speed" aria-label="재생 속도" disabled><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+<button type="button" class="icon-button" id="model-analysis-toggle" popovertarget="model-analysis-menu" title="위험 구간 분석"><svg aria-hidden="true"><use href="#i-waveform"/></svg><span>분석</span></button>
+<button type="button" class="icon-button" id="playback-settings-toggle" popovertarget="playback-settings" title="자막 크기 설정" aria-label="자막 크기 설정"><svg aria-hidden="true"><use href="#i-text-size"/></svg></button><button class="icon-button" id="fullscreen" aria-label="전체 화면" disabled><svg><use href="#i-expand"/></svg></button></div></div></div>
+<section class="playback-settings" id="playback-settings" popover="auto" aria-label="자막 크기 설정">
+<section class="setting-section"><div class="setting-title">자막 크기</div><div class="size-buttons" aria-label="자막 크기"><button disabled data-size="small" aria-pressed="false">작게</button><button disabled data-size="medium" class="selected" aria-pressed="true">보통</button><button disabled data-size="large" aria-pressed="false">크게</button></div></section>
+</section>
+<section class="playback-settings" id="model-analysis-menu" popover="auto" aria-labelledby="analysis-menu-title">
+<div class="menu-head"><h2 class="menu-heading" id="analysis-menu-title">위험 구간 분석</h2><button type="button" class="icon-button sheet-close" popovertarget="model-analysis-menu" popovertargetaction="hide" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<section class="setting-section"><div class="setting-title"><span>처리 모델</span><button class="mini-button" id="add-model" aria-label="모델 추가" title="모델 추가"><svg><use href="#i-plus"/></svg></button></div><div class="model-select-wrap"><svg><use href="#i-layers"/></svg><select id="model-select" aria-label="처리 모델 선택"><option value="">모델을 추가해 주세요</option></select><svg class="select-chevron"><use href="#i-chevron"/></svg></div><div class="model-meta"><span id="model-format">선택된 모델 없음</span><span class="soft-badge" id="model-state">미선택</span></div>
 <fieldset class="analysis-mode" id="analysis-mode" hidden>
   <legend>분석 범위</legend>
   <label title="모델을 한 번 실행해 원본의 위험 구간을 표시합니다."><input type="radio" name="analysis-mode" value="detect">원본만 검사</label>
   <label title="자동 보정한 영상을 끝까지 재검사합니다."><input type="radio" name="analysis-mode" value="verify" checked>보정본까지 검증</label>
 </fieldset>
-<button class="button primary full" id="analyze" disabled>분석 시작</button></section>
+</section>
 <section class="setting-section" id="analysis-hazards" hidden>
   <fieldset class="analysis-hazard-group">
     <legend>검사할 위험 유형</legend>
@@ -84,26 +100,34 @@
     <div class="analysis-hazard-options" id="analysis-hazard-options"></div>
   </fieldset>
 </section>
-<section class="setting-section"><div class="setting-title">자막 크기</div><div class="size-buttons" aria-label="자막 크기"><button disabled data-size="small" aria-pressed="false">작게</button><button disabled data-size="medium" class="selected" aria-pressed="true">보통</button><button disabled data-size="large" aria-pressed="false">크게</button></div></section>
-<section class="setting-section tasks-section"><div class="setting-title"><span>처리 내역</span><span class="muted" id="job-count">0</span></div><div id="jobs-list" class="jobs-list"><div class="jobs-empty"><svg><use href="#i-clock"/></svg><span>진행 중인 작업이 없습니다</span></div></div></section>
+<p class="analyze-hint" id="analyze-hint" hidden></p>
+<button class="button primary full" id="analyze" aria-describedby="analyze-hint" disabled>분석 시작</button>
+</section>
+</div></div>
+<div class="player-details"><div class="player-meta"><div class="file-heading"><span class="file-indicator"></span><span id="active-filename">새로운 영상</span></div><span class="pill" id="resolution">대기</span></div>
+<div class="view-toolbar"><div class="segmented" aria-label="보기 방식"><button data-view="original" class="selected" aria-pressed="true">원본</button><button data-view="result" aria-pressed="false" disabled title="분석이 끝나면 볼 수 있어요">보정본</button><button data-view="compare" aria-pressed="false" disabled title="분석이 끝나면 볼 수 있어요">비교 보기</button></div><span class="result-status" id="result-status" role="status" hidden></span><a id="download-result" class="icon-button download-link" aria-label="처리 결과 다운로드" hidden><svg><use href="#i-download"/></svg></a><button id="wide-view" class="icon-button wide-button" aria-label="넓게 보기" title="넓게 보기" aria-pressed="false"><svg aria-hidden="true"><use href="#i-wide"/></svg><span id="wide-view-label">넓게 보기</span></button></div>
+</div>
+<section class="tasks-section"><div class="section-heading"><h2>처리 내역 <span id="job-count">0</span></h2><button class="text-button" id="clear-job-history" type="button" disabled>전체 삭제</button></div><div id="jobs-list" class="jobs-list"><div class="jobs-empty"><svg><use href="#i-clock"/></svg><span>처리 내역이 없습니다</span></div></div></section>
 
-</aside>
-<aside class="chatbot-panel" aria-labelledby="chatbot-title">
-  <div class="panel-heading"><h2 id="chatbot-title">이 장면은 왜 위험해요</h2></div>
+
+<section class="library-section" id="library-section"><div class="section-heading"><h2>최근 영상 <span id="library-count">0</span></h2><button class="text-button" id="show-library">전체 보기 <span aria-hidden="true">→</span></button></div><div class="video-library" id="video-library"><div class="library-empty"><svg><use href="#i-folder"/></svg><span>추가한 영상이 여기에 표시됩니다</span></div></div></section>
+<aside class="side-panel" aria-labelledby="chatbot-title">
+<section class="side-card chatbot-panel" data-chat="loading" aria-labelledby="chatbot-title">
+  <div class="card-heading"><h2 id="chatbot-title">장면 질문</h2></div>
   <div id="chat-log" class="chat-log" role="log" aria-label="챗봇 대화">
     <p id="chat-intro">위험 유형이나 재생 중인 구간의 판정 근거를 물어보세요.</p>
   </div>
   <form id="chat-form" class="chat-form">
     <div class="chat-input-row">
       <input id="chat-question" class="text-input" aria-label="챗봇 질문" placeholder="예: 적색 플래시 기준은?" maxlength="600" autocomplete="off" required disabled>
-      <button id="chat-send" class="button primary" type="submit" disabled>보내기</button>
+      <button id="chat-send" class="icon-button chat-send" type="submit" aria-label="보내기" title="보내기" disabled><svg aria-hidden="true"><use href="#i-send"/></svg></button>
     </div>
     <p id="chat-status" class="chat-status" role="status"></p>
   </form>
+</section>
 </aside>
-<section class="library-section" id="library-section"><div class="section-heading"><h2>최근 영상 <span id="library-count">0</span></h2><button class="text-button" id="show-library">전체 보기</button></div><div class="video-library" id="video-library"><div class="library-empty"><svg><use href="#i-folder"/></svg><span>추가한 영상이 여기에 표시됩니다</span></div></div></section>
 </div>
-<section id="full-library" hidden><div class="section-heading"><h2>모든 영상</h2><span class="muted" id="full-library-count"></span></div><div id="full-library-grid" class="full-library-grid"></div></section>
+<section id="full-library" hidden><div class="section-heading"><h2>모든 영상 <span id="full-library-count"></span></h2><button class="text-button" id="delete-library" type="button" disabled>전체 삭제</button></div><div id="full-library-grid" class="full-library-grid"></div></section>
 </main></div></div>
 <dialog id="model-dialog" aria-labelledby="model-dialog-title"><form id="model-form"><div class="dialog-heading"><div><h2 id="model-dialog-title">나의 모델</h2></div><button type="button" class="icon-button" id="close-model-dialog" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="model-list" class="model-list"></div><label class="model-drop" id="model-drop" tabindex="0" role="button" aria-label="모델 파일 선택"><input type="file" id="model-file" accept=".onnx,.pt,.pth,.keras,.h5" hidden><span class="model-drop-icon"><svg><use href="#i-upload"/></svg></span><strong id="model-file-name">모델 파일 선택</strong><span>ONNX · PT · PTH · KERAS · H5</span></label><label class="field-label" for="model-name">모델 이름</label><input class="text-input" id="model-name" name="name" placeholder="모델 이름을 입력하세요" maxlength="80"><details class="advanced-settings"><summary>입력 설정 <svg><use href="#i-chevron"/></svg></summary><label class="field-label" for="input-range">입력 픽셀 범위</label><select class="text-input" id="input-range"><option value="0_1">0 ~ 1</option><option value="minus1_1">−1 ~ 1</option></select></details><div class="dialog-actions"><span id="model-upload-status" aria-live="polite"></span><button class="button primary" type="submit" id="save-model" disabled><svg><use href="#i-plus"/></svg>모델 추가</button></div></form></dialog>
 <div class="toast-stack" id="toasts" role="status" aria-live="polite"></div></body></html>

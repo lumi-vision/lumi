@@ -30,6 +30,10 @@ async def infer(payload, output_dir: Path):
         if payload.get("analysis_mode") == "detect" and result.kind != "detection":
             raise RuntimeError("원격 루미 실행기를 원본 검사 모드를 지원하는 버전으로 업데이트해 주세요.")
         metadata = {}
+        if result.processed_risk_curve is not None:
+            metadata["processed_risk_curve"] = result.processed_risk_curve
+        if result.risk_curve is not None:
+            metadata["risk_curve"] = result.risk_curve
         if result.danger_segments is not None:
             metadata["danger_segments"] = [segment.model_dump() for segment in result.danger_segments]
         if result.processed_danger_segments is not None:

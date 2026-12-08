@@ -63,6 +63,8 @@ def save_masks(result, folder, source, options, *, png=True):
     }
     if packed.red_confirmed_core_packed is not None:
         arrays["red_core_packed"] = packed.red_confirmed_core_packed
+    if options.get("frame_boundaries") is not None:
+        arrays["frame_boundaries_sec"] = np.asarray(options["frame_boundaries"], dtype=np.float64)
     np.savez_compressed(folder / "masks.npz", **arrays)
     result.intervals_df.to_csv(folder / "intervals.csv", index=False, encoding="utf-8-sig")
     if png:

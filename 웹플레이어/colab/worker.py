@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from server import b2_runtime
-from server.contracts import B2_MODELS, PredictRequest, Prediction, ROI_ID
+from server.contracts import RUNNER_MODELS, PredictRequest, Prediction, ROI_ID
 
 ROOT = Path(os.getenv("LUMI_WORKER_DATA", "/content/lumi-worker-data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,7 @@ async def predict(body: PredictRequest):
             if body.weights_url:
                 await download(body.weights_url, weights, 2 * 1024 * 1024 * 1024)
             custom = os.getenv("LUMI_CUSTOM_PREDICT", "")
-            if body.model_id in B2_MODELS and body.format == "b2":
+            if body.model_id in RUNNER_MODELS and body.format == RUNNER_MODELS[body.model_id]["format"]:
                 raw = await b2_runtime.run_prediction(
                     sys.executable, source, output / "result.mp4", body.model_id,
                     analysis_mode=body.analysis_mode, hazard_types=body.hazard_types,
@@ -91,14 +91,14 @@ async def predict(body: PredictRequest):
             elif body.analysis_mode == "detect":
                 raise ValueError("원본만 검사는 루미 1.0 또는 1.1 모델에서 지원합니다.")
             elif body.model_id == ROI_ID and body.format == "roi":
-                from colab.roi_video import process_roi
+                from colab.roi.video import process_roi
                 raw = await asyncio.to_thread(process_roi, source, output)
             elif custom:
                 module, function = custom.split(":", 1)
                 handler = getattr(importlib.import_module(module), function)
                 raw = await asyncio.to_thread(handler, input_path=str(source), weights_path=str(weights), output_dir=str(output), model_id=body.model_id)
             elif body.format == "onnx":
-                from colab.onnx_video import process_video
+                from colab.onnx.video import process_video
                 raw = await asyncio.to_thread(process_video, source, weights, output, body.input_range)
             else:
                 raise ValueError("이 모델은 기존 추론 함수를 LUMI_CUSTOM_PREDICT로 연결해야 합니다.")

@@ -95,10 +95,19 @@ def temporal_sliding_or_packed(packed_3d: np.ndarray, radius_frames: int) -> np.
     return out
 
 
+def timed_or_packed(masks, times, before, after):
+    out = np.empty_like(masks)
+    left = np.searchsorted(times, times - before)
+    right = np.searchsorted(times, times + after, side="right")
+    for i, (a, b) in enumerate(zip(left, right)):
+        out[i] = np.bitwise_or.reduce(masks[a:b], axis=0)
+    return out
+
+
 def temporal_bridge_spans_packed(
     packed_3d: np.ndarray,
     spans: Sequence[tuple[int, int]],
-    max_gap_frames: int,
+    max_gap_frames: int, *, times=None, gap_seconds=None,
 ) -> np.ndarray:
     """Close internal per-pixel temporal gaps `<= max_gap_frames` inside active `spans` and prevent zero dropouts."""
     if packed_3d.shape[0] == 0 or not spans:
@@ -113,7 +122,13 @@ def temporal_bridge_spans_packed(
         seg = out[s_idx : e_idx + 1]
         seg_len = seg.shape[0]
 
-        if r_close > 0 and seg_len >= 3:
+        if times is not None and seg_len >= 3:
+            local = times[s_idx:e_idx + 1]
+            radius = gap_seconds / 2
+            dilated = timed_or_packed(seg, local, radius, radius)
+            closed = ~timed_or_packed(~dilated, local, radius, radius)
+            np.bitwise_or(seg, closed, out=seg)
+        elif r_close > 0 and seg_len >= 3:
             pad_shape = (r_close, seg.shape[1], seg.shape[2])
             zeros_pad = np.zeros(pad_shape, dtype=np.uint8)
             padded = np.concatenate([zeros_pad, seg, zeros_pad], axis=0)
@@ -135,7 +150,11 @@ def temporal_bridge_spans_packed(
                     else:
                         left_i = int(non_empty[pos - 1])
                         right_i = int(non_empty[pos])
-                        nearest = left_i if (local_i - left_i) <= (right_i - local_i) else right_i
+                        if times is None:
+                            nearest = left_i if local_i - left_i <= right_i - local_i else right_i
+                        else:
+                            t = times[s_idx + local_i]
+                            nearest = left_i if t - times[s_idx + left_i] <= times[s_idx + right_i] - t else right_i
                     seg[local_i] = seg[nearest]
 
     return out
@@ -210,7 +229,7 @@ def build_exact_weight_masks_u8(
     fps: float,
     mask_cfg: PartialMaskConfig = PartialMaskConfig(),
     *,
-    hold_run_tails: bool = False,
+    hold_run_tails: bool = False, times=None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Construct `(T, ana_h, ana_w)` exact-pixel `uint8` (`0` or `255`) masks and `(T,)` `active_mask_area`.
 
@@ -241,7 +260,14 @@ def build_exact_weight_masks_u8(
     out_u8 = spatial_u8.copy()
     inactive_mask = ~active_frame_mask
 
-    if fade_frames > 0 and not hold_run_tails and np.any(inactive_mask):
+    if times is not None and fade_frames > 0 and not hold_run_tails:
+        fade = mask_cfg.temporal_fade_sec
+        for src in active_indices:
+            left, right = np.searchsorted(times, (times[src] - fade, times[src] + fade))
+            for dst in np.flatnonzero(inactive_mask[left:right]) + left:
+                weight = .5 * (1 + math.cos(math.pi * abs(times[dst] - times[src]) / fade))
+                np.maximum(out_u8[dst], np.rint(spatial_u8[src] * weight).astype(np.uint8), out=out_u8[dst])
+    elif fade_frames > 0 and not hold_run_tails and np.any(inactive_mask):
         steps = np.arange(1, fade_frames + 1, dtype=np.float64)
         cos_weights = 0.5 * (1.0 + np.cos(math.pi * steps / float(fade_frames + 1)))
 

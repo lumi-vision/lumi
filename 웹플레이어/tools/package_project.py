@@ -23,11 +23,9 @@ for feature, package in (("MCP", "hazard_mcp"), ("RAG", "hazard_rag")):
         raise FileNotFoundError(f"{directory / package} is required")
     files.append((directory / "README.md", f"{feature}/README.md"))
     for path in sorted((directory / package).rglob("*")):
-        if path.is_file() and path.suffix in {".py", ".json"} and "__pycache__" not in path.parts:
+        is_reference_pdf = package == "hazard_rag" and path.parent.name == "papers" and path.suffix == ".pdf"
+        if path.is_file() and (path.suffix in {".py", ".json"} or is_reference_pdf) and "__pycache__" not in path.parts:
             files.append((path, path.relative_to(root.parent).as_posix()))
-subtitle_docs = root.parent / "자동 자막" / "README.md"
-if subtitle_docs.is_file():
-    files.append((subtitle_docs, "자동 자막/README.md"))
 with ZipFile(destination, "w", ZIP_DEFLATED) as archive:
     for path, name in files:
         archive.write(path, name)

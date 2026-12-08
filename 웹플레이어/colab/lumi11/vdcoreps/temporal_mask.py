@@ -220,7 +220,7 @@ class RedPixelReversalTracker:
 
         self.running_counts += ev_mask
         self._ring.append(ev_mask)
-        if len(self._ring) > self.w_1s:
+        while len(self._ring) > self.w_1s:
             self.running_counts -= self._ring.popleft()
         return self.running_counts
 
