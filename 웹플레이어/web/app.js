@@ -88,7 +88,7 @@ function matchesHazardScope(job, model = chosenModel()) {
   return current.length === recorded.length && recorded.every(type => current.includes(type));
 }
 function chosenJob() {
-  return state.jobs.find(job => job.kind === "analysis" && job.status === "completed" &&
+  return state.jobs.find(job => !job.history_hidden && job.kind === "analysis" && job.status === "completed" &&
     job.model_id === state.modelId && job.video_id === state.current?.id &&
     jobAnalysisMode(job) === analysisMode() && matchesHazardScope(job));
 }
@@ -98,32 +98,6 @@ function resultVideoUrl(result) {
 }
 function canShowResult(result) {
   return result?.kind === "regions" || (result?.kind === "video" && Boolean(resultVideoUrl(result)));
-}
-function updateResultStatus(result) {
-  const status = $("result-status"), job = chosenJob();
-  const types = job?.hazard_types || [];
-  const scope = types.length === 1 ? types[0] : types.length ? "선택 " + types.length + "유형" : "";
-  let message = "";
-  if (result?.kind === "detection") {
-    const outcome = jobAnalysisMode(job) === "detect" ? "원본 검사 완료" : "재검사를 통과한 보정본 없음";
-    message = scope ? scope + " · " + outcome : outcome;
-  } else if (result?.kind === "video" && chosenModel()?.format === "reference") {
-    message = [scope, "보정본 재검사 통과"].filter(Boolean).join(" · ");
-  } else if (result?.kind === "video") {
-    const choice = result.verified_strengths?.[0];
-    const parts = [scope, choice ? "재검사 통과" : "보정본 준비됨"];
-    if (choice) {
-      parts.push("기본 감광 " + choice.reduction_percent + "%");
-      const effects = {red_chroma: "적색 채도 보정", temporal: "밝기 변화 완화", pattern: "패턴 흐림"};
-      for (const effect of choice.corrections || []) {
-        if (effects[effect]) parts.push(effects[effect]);
-      }
-    }
-    message = parts.filter(Boolean).join(" · ");
-  }
-  if (status.textContent !== message) status.textContent = message;
-  status.title = types.join(" · ");
-  status.hidden = !message;
 }
 
 const hazardOptions = $("analysis-hazard-options");
@@ -201,11 +175,23 @@ function renderSeekCurve() {
   const modelId = chosenModel()?.id;
   const title = modelId === "reference-dc" ? "점멸 검출 여부" :
                 modelId === "reference-apple" ? "APPLE 시각적 불편 점수 (0–100)" : "종합 위험도 (0–100)";
+  // B2 calibrates its score to 50 at the detection boundary. APPLE flags scores above 1.
+  const thresholds = {"lumi-partial-b2": 50, "lumi-partial-1-1": 50, "reference-apple": 1};
+  const threshold = thresholds[modelId];
+  const scoreY = score => 39 - 38 * score / 100;
+  const guide = graph.querySelector(".curve-threshold");
+  const caption = threshold == null ? "" : "임계값 " + threshold + "점";
+  if (threshold != null) {
+    guide.setAttribute("y1", scoreY(threshold));
+    guide.setAttribute("y2", scoreY(threshold));
+  }
+  guide.setAttribute("visibility", caption ? "visible" : "hidden");
+  const description = [title, caption].filter(Boolean).join(" · ");
   graph.querySelector("title").textContent = title;
-  graph.setAttribute("aria-label", title);
+  graph.setAttribute("aria-label", description);
   const coords = curve.map(([time, score]) => [
     Math.max(0, Math.min(1000, 1000 * time / duration)).toFixed(2),
-    (39 - 38 * score / 100).toFixed(2)
+    scoreY(score).toFixed(2)
   ]);
   const line = "M" + coords.join(" L");
   graph.querySelector(".curve-line").setAttribute("d", line);
@@ -463,10 +449,18 @@ chat.form.onsubmit = (event) => {
   void sendChat(conversation, question, context);
 };
 
-function currentJobs(){return state.jobs.filter(j=>j.video_id===state.current?.id);}
+function currentJobs() {
+  return state.jobs.filter(job => job.video_id === state.current?.id &&
+    (job.kind !== "analysis" || job.model_id === state.modelId));
+}
 function updateControls(){
   updateChatControls();
   const model = chosenModel(), result = chosenResult(), has = Boolean(state.current);
+  const modelName = model?.name || "모델 선택";
+  $("active-model-name").textContent = modelName;
+  const modelToggle = $("model-analysis-toggle");
+  modelToggle.title = modelName + " · 분석 설정 열기";
+  modelToggle.setAttribute("aria-label", modelToggle.title);
   const mode = analysisMode();
   const choices = $("analysis-mode");
   choices.hidden = !supportsAnalysisModes(model);
@@ -476,49 +470,35 @@ function updateControls(){
     jobAnalysisMode(job) === mode && matchesHazardScope(job, model) && ["queued", "running"].includes(job.status));
   const needsHazards = supportedHazardTypes(model).length > 0 && selectedHazardTypes(model).length === 0;
   updateHazardOptions(model);
-  updateResultStatus(result);
-  $("analyze").disabled=!has||!model?.runnable||active||state.uploading||needsHazards;$("analyze").textContent=active?"분석 중":"분석 시작";$("analyze").title=!model?"모델을 추가해 주세요":!model.runnable?"모델 실행 연결이 필요합니다":needsHazards?"검사할 위험 유형을 선택해 주세요.":"";{const hint=$("analyze-hint");hint.textContent=!has?"영상을 불러오면 분석할 수 있습니다.":$("analyze").title;hint.hidden=!hint.textContent||active;}for(const b of document.querySelectorAll("[data-size]"))b.disabled=!has;$("model-format").textContent=model?modelDetails(model):"선택된 모델 없음";$("model-state").textContent=model?(model.runnable?"연결 설정됨":"연결 대기"):"미선택";$("model-state").classList.toggle("ready",Boolean(model?.runnable));document.querySelectorAll("[data-view]").forEach(b=>{b.disabled=b.dataset.view!=="original"&&!canShowResult(result);b.classList.toggle("selected",b.dataset.view===state.view);b.setAttribute("aria-pressed",String(b.dataset.view===state.view));});updateDangerControls(result, model);const downloadUrl=resultVideoUrl(result);$("download-result").hidden=!downloadUrl;if(downloadUrl){$("download-result").href=downloadUrl;$("download-result").download=(model?.name||"lumi")+"-result.mp4";}}
+  const analysisHint = !model ? "사용 가능한 모델 없음" : !model.runnable ? "모델 실행 연결이 필요합니다" :
+    needsHazards ? "검사할 위험 유형을 선택해 주세요." : "";
+  const analyzeButton = $("menu-analyze");
+  analyzeButton.disabled = !has || !model?.runnable || active || state.uploading || submittingAnalysis || needsHazards;
+  analyzeButton.textContent = active || submittingAnalysis ? "분석 중" : "분석 시작";
+  analyzeButton.title = analysisHint;
+  {const hint=$("analyze-hint");hint.textContent=!has?"영상을 불러오면 분석할 수 있습니다.":analysisHint;hint.hidden=!hint.textContent||active;}for(const b of document.querySelectorAll("[data-size]"))b.disabled=!has;$("model-format").textContent=model?modelDetails(model):"선택된 모델 없음";$("model-state").textContent=model?(model.runnable?"연결 설정됨":"연결 대기"):"미선택";$("model-state").classList.toggle("ready",Boolean(model?.runnable));document.querySelectorAll("[data-view]").forEach(b=>{b.disabled=b.dataset.view!=="original"&&!canShowResult(result);b.classList.toggle("selected",b.dataset.view===state.view);b.setAttribute("aria-pressed",String(b.dataset.view===state.view));});updateDangerControls(result, model);const downloadUrl=resultVideoUrl(result);$("download-result").hidden=!downloadUrl;if(downloadUrl){$("download-result").href=downloadUrl;$("download-result").download=(model?.name||"lumi")+"-result.mp4";}}
 function isSelectableModel(model) {
   return model && model.id !== "reference-apple" && model.id !== "reference-dc";
 }
 
+let preferredModel = "";
+try { preferredModel = localStorage.getItem("lumi-selected-model") || ""; } catch {}
+
+function rememberModel(id) {
+  preferredModel = id;
+  state.modelId = id;
+  try { localStorage.setItem("lumi-selected-model", id); } catch {}
+}
+
 function renderModels() {
-  const models = state.models.filter(isSelectableModel);
   const select = $("model-select");
+  const models = state.models.filter(isSelectableModel);
+  select.replaceChildren(...models.map(model => new Option(model.name, model.id)));
   select.disabled = !models.length;
-  select.replaceChildren();
-  if (models.length) {
-    for (const model of models) select.append(new Option(model.name, model.id));
-    if (!models.some(model => model.id === state.modelId)) state.modelId = models[0].id;
-    select.value = state.modelId;
-  } else {
-    select.append(new Option("모델을 추가해 주세요", ""));
-    state.modelId = "";
-  }
-  $("model-count").textContent = models.length;
-  const list = $("model-list");
-  list.replaceChildren();
-  for (const model of models) {
-    const row = el("div", "model-row");
-    const symbol = el("span");
-    symbol.innerHTML = icon("layers");
-    const info = el("div", "model-row-info");
-    info.append(el("strong", "", model.name), el("small", "", modelDetails(model)));
-    const selected = model.id === state.modelId;
-    const choose = el("button", "", selected ? "선택됨" : "선택");
-    choose.type = "button";
-    choose.onclick = () => {
-      state.modelId = model.id;
-      select.value = model.id;
-      $("model-dialog").close();
-      switchView("original");
-      renderModels();
-    };
-    row.classList.toggle("chosen", selected);
-    choose.setAttribute("aria-pressed", String(selected));
-    row.append(symbol, info, choose);
-    list.append(row);
-  }
+  if (!models.some(model => model.id === preferredModel)) preferredModel = "";
+  if (!models.some(model => model.id === state.modelId)) state.modelId = preferredModel || models[0]?.id || "";
+  if (!models.length) select.append(new Option("사용 가능한 모델 없음", ""));
+  select.value = state.modelId;
   updateControls();
 }
 function libraryTile(item){const current=state.current?.id===item.id;const button=el("button","video-tile"+(current?" current":""));button.type="button";button.setAttribute("aria-label",item.name+(current?" · 현재 영상":" 재생"));if(current)button.setAttribute("aria-current","true");const cover=el("div","tile-cover");const thumb=el("video");thumb.src=item.url+"#t=0.2";thumb.muted=true;thumb.preload="metadata";thumb.playsInline=true;cover.append(thumb);if(current)cover.append(el("span","tile-badge","현재 영상"));const info=el("div","tile-info");info.append(el("strong","tile-title",item.name),el("small","",bytes(item.size)+" · "+new Date(item.created_at).toLocaleDateString("ko-KR")));button.append(cover,info);button.onclick=()=>selectVideo(item);
@@ -552,7 +532,7 @@ function clearSelectedVideo() {
   $("compare-pane").hidden = true;
   $("active-filename").textContent = "새로운 영상";
   $("active-filename").removeAttribute("title");
-  $("resolution").textContent = "대기";
+  
   $("current-time").textContent = "00:00";
   $("duration").textContent = "00:00";
   $("seek").value = 0;
@@ -602,7 +582,7 @@ function renderLibrary(){
   $("delete-library").disabled = !state.videos.length || state.deletingVideos.size > 0;
   const recent=$("video-library"),all=$("full-library-grid");recent.replaceChildren();all.replaceChildren();if(!state.videos.length){for(const target of[recent,all]){const empty=el("div","library-empty");empty.innerHTML=icon("folder");empty.append(el("span","","추가한 영상이 여기에 표시됩니다"));target.append(empty);}}else{state.videos.slice(0,3).forEach(v=>recent.append(libraryTile(v)));state.videos.forEach(v=>all.append(libraryTile(v)));}$("video-count").textContent=state.videos.length;$("library-count").textContent=state.videos.length;$("full-library-count").textContent=state.videos.length+"개";}
 function showPage(page){for(const name of["player","library"]){const link=$("nav-"+name);if(name===page)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");}const library=page==="library";$("player-view").hidden=library;$("full-library").hidden=!library;$("nav-player").classList.toggle("active",!library);$("nav-library").classList.toggle("active",library);$("page-title").textContent=library?"영상 보관함":"플레이어";}
-async function selectVideo(item){if(state.deletingVideos.has(item.id))return;state.version++;dangerSkip.reset();riskTimeline.setSegments();state.current=item;state.jobs=[];state.view="original";video.pause();compare.pause();for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=true;$("resolution").textContent="불러오는 중";video.src=item.url;compare.removeAttribute("src");$("dropzone").hidden=true;$("main-pane").hidden=false;$("compare-pane").hidden=true;$("main-label").textContent="원본";$("stage").classList.remove("compare-mode");document.body.classList.add("has-video");$("active-filename").textContent=item.name;$("active-filename").title=item.name;$("current-time").textContent="00:00";$("duration").textContent="00:00";$("seek").value=0;$("main-mask").replaceChildren();$("compare-mask").replaceChildren();try{localStorage.setItem("lumi-video",item.id);}catch{}renderLibrary();showPage("player");updateControls();await refreshJobs(state.modelId);}
+async function selectVideo(item){if(state.deletingVideos.has(item.id))return;state.version++;dangerSkip.reset();riskTimeline.setSegments();state.current=item;state.jobs=[];state.view="original";video.pause();compare.pause();for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=true;video.src=item.url;compare.removeAttribute("src");$("dropzone").hidden=true;$("main-pane").hidden=false;$("compare-pane").hidden=true;$("main-label").textContent="원본";$("stage").classList.remove("compare-mode");document.body.classList.add("has-video");$("active-filename").textContent=item.name;$("active-filename").title=item.name;$("current-time").textContent="00:00";$("duration").textContent="00:00";$("seek").value=0;$("main-mask").replaceChildren();$("compare-mask").replaceChildren();try{localStorage.setItem("lumi-video",item.id);}catch{}renderLibrary();showPage("player");updateControls();await refreshJobs(state.modelId);}
 async function sendVideo(file){if(!file||state.uploading)return;if(!/\.(mp4|webm|mov|m4v)$/i.test(file.name))return toast("MP4, WEBM 또는 MOV 영상을 선택해 주세요.",true);if(file.size>(state.config.video_limit_mb||300)*1048576)return toast("영상은 "+(state.config.video_limit_mb||300)+" MB 이하로 올려 주세요.",true);state.uploading=true;$("upload-percent").textContent="0%";$("upload-bar").style.width="0%";showPage("player");$("upload-progress").hidden=false;$("upload-label").textContent="영상 업로드 중";$("upload-button").disabled=true;updateControls();try{const item=await upload("/api/videos",file,{},p=>{$("upload-percent").textContent=p+"%";$("upload-bar").style.width=p+"%";if(p===100)$("upload-label").textContent="영상 준비 중";});state.videos=await api("/api/videos");await selectVideo(item);toast("영상이 추가되었습니다.");}catch(e){toast(e.message,true);}finally{state.uploading=false;$("upload-progress").hidden=true;$("upload-button").disabled=false;$("video-file").value="";updateControls();}}
 function formatElapsed(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -660,7 +640,9 @@ function removableHistory(job) {
 async function clearHistory(jobs, confirmAll = false) {
   const item = state.current;
   if (!item || !jobs.length) return;
-  if (confirmAll && !window.confirm(item.name + "의 종료된 처리 내역 " + jobs.length + "건을 모두 삭제할까요?")) return;
+  const target = confirmAll ? "종료된 처리 내역 " + jobs.length + "건" : "선택한 처리 내역";
+  if (!window.confirm(item.name + "의 " + target + "과 연결된 결과 파일을 삭제할까요? 원본 영상은 보관됩니다.")) return;
+  if (state.view !== "original" && jobs.some(job => job.id === chosenJob()?.id)) switchView("original");
   try {
     await api("/api/videos/" + encodeURIComponent(item.id) + "/history/clear", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(jobs.map(job => job.id))
@@ -721,7 +703,7 @@ function renderJobs() {
     } else if (completed && job.kind === "analysis" && isSelectableModel(model)) {
       action = el("button", "", "보기");
       action.onclick = () => {
-        state.modelId = job.model_id;
+        rememberModel(job.model_id);
         if (supportsAnalysisModes()) setAnalysisMode(jobAnalysisMode(job));
         state.hazardSelection.set(state.modelId, new Set(job.hazard_types || supportedHazardTypes()));
         renderModels();
@@ -753,8 +735,8 @@ function renderJobs() {
 }
 
 async function refreshJobs(openingModel = null){if(!state.current)return;const id=state.current.id,version=state.version;try{const jobs=await api("/api/jobs?video_id="+encodeURIComponent(id));if(version!==state.version)return;state.jobs=jobs;
-  if (openingModel === state.modelId && !chosenJob()) {
-    const saved = jobs.find(job => job.kind === "analysis" && job.status === "completed" &&
+  if (!preferredModel && openingModel === state.modelId) {
+    const saved = jobs.find(job => !job.history_hidden && job.kind === "analysis" && job.status === "completed" &&
       state.models.some(model => isSelectableModel(model) && model.id === job.model_id &&
         (supportsAnalysisModes(model) ? state.analysisMode : "verify") === jobAnalysisMode(job) &&
         matchesHazardScope(job, model)));
@@ -764,19 +746,27 @@ async function refreshJobs(openingModel = null){if(!state.current)return;const i
     }
   }
   renderJobs();updateControls();if(state.view!=="original")switchView(canShowResult(chosenResult())?state.view:"original");if(jobs.some(j=>["queued","running"].includes(j.status))&&!state.polling){state.polling=true;setTimeout(async()=>{state.polling=false;await refreshJobs();},1500);}}catch(e){toast(e.message,true);}}
+let submittingAnalysis = false;
 async function startAnalysis() {
-  if (!state.current || $("analyze").disabled) return;
+  if (!state.current || $("menu-analyze").disabled) return;
   const body = {video_id: state.current.id, model_id: state.modelId, kind: "analysis", analysis_mode: analysisMode()};
   const selected = selectedHazardTypes();
   if (selected.length && selected.length < supportedHazardTypes().length) body.hazard_types = selected;
+  rememberModel(state.modelId);
+  submittingAnalysis = true;
+  updateControls();
   try {
     await api("/api/jobs", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
     });
+    $("model-analysis-menu").hidePopover();
     toast("분석을 시작합니다.");
     await refreshJobs();
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    submittingAnalysis = false;
+    updateControls();
   }
 }
 const playbackLayout = new ResizeObserver(() => {
@@ -807,8 +797,6 @@ function playing(){const paused=video.paused;stageShell.classList.toggle("is-pla
 function updateVolumeControls(){const muted=video.muted||video.volume===0;$("mute").innerHTML=icon(muted?"mute":"volume");$("mute").setAttribute("aria-label",muted?"음소거 해제":"음소거");$("volume").value=video.muted?0:video.volume;}
 function mute(){if(video.muted||video.volume===0){video.muted=false;if(video.volume===0)video.volume=.8;}else video.muted=true;updateVolumeControls();}
 video.addEventListener("volumechange",updateVolumeControls);
-function modelPicked(file){$("save-model").disabled=!file;if(!file)return;$("model-file-name").textContent=file.name;if(!$("model-name").value)$("model-name").value=file.name.replace(/\.[^.]+$/,"");}
-async function saveModel(event){event.preventDefault();const file=$("model-file").files[0];if(!file)return toast("모델 파일을 선택해 주세요.",true);if(file.size>(state.config.model_limit_mb||1024)*1048576)return toast("모델 파일 크기를 확인해 주세요.",true);$("save-model").disabled=true;$("model-upload-status").textContent="업로드 중";try{const model=await upload("/api/models",file,{name:$("model-name").value,input_range:$("input-range").value},p=>$("model-upload-status").textContent=p+"%");state.models=await api("/api/models");state.modelId=model.id;renderModels();if(state.current)switchView("original");$("model-form").reset();$("model-file-name").textContent="모델 파일 선택";$("model-dialog").close();toast("모델이 추가되었습니다.");}catch(e){toast(e.message,true);}finally{$("save-model").disabled=!$("model-file").files.length;$("model-upload-status").textContent="";}}
 $("upload-button").onclick=()=>$("video-file").click();$("dropzone").onclick=()=>$("video-file").click();$("dropzone").onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("video-file").click();}};$("video-file").onchange=e=>sendVideo(e.target.files[0]);
 let stageDragDepth = 0;
 const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
@@ -820,19 +808,17 @@ $("stage").addEventListener("drop",event=>{event.preventDefault();clearStageDrag
 window.addEventListener("dragover",event=>{if(isFileDrag(event))event.preventDefault();});
 window.addEventListener("drop",event=>{if(isFileDrag(event))event.preventDefault();clearStageDrag();});
 window.addEventListener("dragend",clearStageDrag);
-$("nav-player").onclick=()=>showPage("player");$("nav-library").onclick=() =>showPage("library");$("show-library").onclick=()=>showPage("library");$("nav-models").onclick=$("add-model").onclick=()=>$("model-dialog").showModal();$("close-model-dialog").onclick=()=>$("model-dialog").close();$("model-dialog").addEventListener("click",e=>{if(e.target===$("model-dialog")){const r=$("model-dialog").getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$("model-dialog").close();}});$("model-form").onsubmit=saveModel;$("model-file").onchange=e=>modelPicked(e.target.files[0]);for(const name of["dragenter","dragover"])$("model-drop").addEventListener(name,e=>{e.preventDefault();$("model-drop").classList.add("dragover");});$("model-drop").addEventListener("dragleave",()=>$("model-drop").classList.remove("dragover"));$("model-drop").addEventListener("drop",e=>{e.preventDefault();$("model-drop").classList.remove("dragover");const file=e.dataTransfer.files[0];if(file){const transfer=new DataTransfer();transfer.items.add(file);$("model-file").files=transfer.files;modelPicked(file);}});
+$("nav-player").onclick=()=>showPage("player");$("nav-library").onclick=() =>showPage("library");$("show-library").onclick=()=>showPage("library");
 $("analysis-mode").addEventListener("change", event => {
   if (event.target.name !== "analysis-mode") return;
   setAnalysisMode(event.target.value);
   switchView("original");
 });
-$("model-select").onchange=e=>{state.modelId=e.target.value;switchView("original");renderModels();};$("analyze").onclick=()=>{$("model-analysis-menu").hidePopover();startAnalysis();};$("play").onclick=$("center-play").onclick=togglePlay;video.onclick=togglePlay;video.volume=.8;video.addEventListener("play",playing);video.addEventListener("pause",playing);video.addEventListener("ended",playing);video.addEventListener("timeupdate",()=>tick());video.addEventListener("seeking",()=>{if(state.view==="compare"&&compare.readyState>=1)compare.currentTime=video.currentTime;});video.addEventListener("ratechange",()=>compare.playbackRate=video.playbackRate);video.addEventListener("loadedmetadata",()=>{$("center-play").hidden=!video.paused;$("resolution").textContent=video.videoWidth+" × "+video.videoHeight;for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=false;tick();paintRegions(true);});video.addEventListener("error",()=>{if(video.getAttribute("src")){$("resolution").textContent="재생 불가";$("play").disabled=true;$("center-play").hidden=true;toast("이 브라우저에서 영상 코덱을 재생할 수 없습니다.",true);}});$("seek").oninput=e=>{if(Number.isFinite(video.duration))video.currentTime=Number(e.target.value)/1000*video.duration;};$("mute").onclick=mute;$("volume").oninput=e=>{video.volume=Number(e.target.value);video.muted=video.volume===0;$("mute").innerHTML=icon(video.muted?"mute":"volume");};$("speed").onchange=e=>video.playbackRate=Number(e.target.value);$("fullscreen").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("stage-shell").requestFullscreen();}catch{toast("전체 화면을 사용할 수 없습니다.",true);}};document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>switchView(b.dataset.view));document.querySelectorAll("[data-size]").forEach(b=>b.onclick=()=>{document.body.classList.remove("subtitle-small","subtitle-large");if(b.dataset.size!=="medium")document.body.classList.add("subtitle-"+b.dataset.size);document.querySelectorAll("[data-size]").forEach(x=>{x.classList.toggle("selected",x===b);x.setAttribute("aria-pressed",String(x===b));});});document.addEventListener("keydown",e=>{if(!state.current||$("model-dialog").open||e.target.closest("input,select,textarea,button,a"))return;if(e.code==="Space"){e.preventDefault();togglePlay();}else if(e.key==="ArrowRight"){e.preventDefault();video.currentTime=Math.min(video.duration,video.currentTime+5);}else if(e.key==="ArrowLeft"){e.preventDefault();video.currentTime=Math.max(0,video.currentTime-5);}else if(e.key.toLowerCase()==="m")mute();else if(e.key.toLowerCase()==="f")$("fullscreen").click();});new ResizeObserver(()=>paintRegions(true)).observe($("stage"));if("requestVideoFrameCallback"in video)frame();
+$("model-select").onchange=e=>{rememberModel(e.target.value);switchView("original");renderModels();renderJobs();};$("menu-analyze").onclick = startAnalysis;$("play").onclick=$("center-play").onclick=togglePlay;video.onclick=togglePlay;video.volume=.8;video.addEventListener("play",playing);video.addEventListener("pause",playing);video.addEventListener("ended",playing);video.addEventListener("timeupdate",()=>tick());video.addEventListener("seeking",()=>{if(state.view==="compare"&&compare.readyState>=1)compare.currentTime=video.currentTime;});video.addEventListener("ratechange",()=>compare.playbackRate=video.playbackRate);video.addEventListener("loadedmetadata",()=>{$("center-play").hidden=!video.paused;for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=false;tick();paintRegions(true);});video.addEventListener("error",()=>{if(video.getAttribute("src")){$("play").disabled=true;$("center-play").hidden=true;toast("이 브라우저에서 영상 코덱을 재생할 수 없습니다.",true);}});$("seek").oninput=e=>{if(Number.isFinite(video.duration))video.currentTime=Number(e.target.value)/1000*video.duration;};$("mute").onclick=mute;$("volume").oninput=e=>{video.volume=Number(e.target.value);video.muted=video.volume===0;$("mute").innerHTML=icon(video.muted?"mute":"volume");};$("speed").onchange=e=>video.playbackRate=Number(e.target.value);$("fullscreen").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("stage-shell").requestFullscreen();}catch{toast("전체 화면을 사용할 수 없습니다.",true);}};document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>switchView(b.dataset.view));document.querySelectorAll("[data-size]").forEach(b=>b.onclick=()=>{document.body.classList.remove("subtitle-small","subtitle-large");if(b.dataset.size!=="medium")document.body.classList.add("subtitle-"+b.dataset.size);document.querySelectorAll("[data-size]").forEach(x=>{x.classList.toggle("selected",x===b);x.setAttribute("aria-pressed",String(x===b));});});document.addEventListener("keydown",e=>{if(!state.current||e.target.closest("input,select,textarea,button,a"))return;if(e.code==="Space"){e.preventDefault();togglePlay();}else if(e.key==="ArrowRight"){e.preventDefault();video.currentTime=Math.min(video.duration,video.currentTime+5);}else if(e.key==="ArrowLeft"){e.preventDefault();video.currentTime=Math.max(0,video.currentTime-5);}else if(e.key.toLowerCase()==="m")mute();else if(e.key.toLowerCase()==="f")$("fullscreen").click();});new ResizeObserver(()=>paintRegions(true)).observe($("stage"));if("requestVideoFrameCallback"in video)frame();
 async function boot(){try{[state.config,state.videos,state.models]=await Promise.all([api("/api/config"),api("/api/videos"),api("/api/models")]);$("connection-title").textContent=state.config.inference_configured?"모델 연결됨":"모델 연결 안 됨";$("connection-title").parentElement.dataset.state=state.config.inference_configured?"ready":"waiting";$("connection-detail").textContent=window.LUMI_LOCAL?"로컬 미리보기":"웹플레이어";renderModels();renderLibrary();let saved;try{saved=localStorage.getItem("lumi-video");if(localStorage.getItem("lumi-analysis-mode")==="detect")state.analysisMode="detect";}catch{}updateControls();const current=state.videos.find(v=>v.id===saved);if(current)await selectVideo(current);}catch(e){updateChatControls();$("connection-title").textContent="서버 연결 끊김";$("connection-title").parentElement.dataset.state="error";$("connection-detail").textContent="잠시 후 다시 접속해 주세요";toast(e.message,true);}}
 boot();
 
-$("model-drop").addEventListener("keydown",e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("model-file").click();}});
 
-$("connection-status").onclick=()=>$("model-dialog").showModal();
 $("brand-home").onclick=e=>{e.preventDefault();showPage("player");};
 $("wide-view").onclick=()=>{
  const wide=document.body.classList.toggle("wide-view");

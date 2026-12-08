@@ -84,7 +84,6 @@ const cases=[
   {name:'desktop-chat-pending',w:1440,h:1000,video:true,chat:true},
   {name:'mobile-risk',w:390,h:844,video:true,risk:true},
   {name:'desktop-compare-risk',w:1440,h:1000,video:true,risk:true,compare:true},
-  {name:'mobile-dialog',w:390,h:844,dialog:true},
   {name:'desktop-drag-loaded',w:1440,h:1000,video:true,drag:true},
 ];
 try {
@@ -155,10 +154,6 @@ try {
     if(c.toast){
       await evaluate(`toast('영상 선택 완료 · UI 시험'); true`);
       assert.ok(await evaluate(`$('toasts').getBoundingClientRect().top>$('stage').getBoundingClientRect().bottom`),'Toast clear of picture');
-    }
-    if(c.dialog){
-      await evaluate(`$('connection-status').click(); toast('모델 대화상자 알림 시험',true); true`);
-      assert.ok(await evaluate(`$('toasts').closest('dialog')?.open`));
     }
     if(c.drag){
       assert.deepEqual(await evaluate(`(()=>{const dt=new DataTransfer();dt.items.add(new File(['x'],'test.webm'));
