@@ -109,10 +109,17 @@ function updateResultStatus(result) {
     message = scope ? scope + " · " + outcome : outcome;
   } else if (result?.kind === "video" && chosenModel()?.format === "reference") {
     message = [scope, "보정본 재검사 통과"].filter(Boolean).join(" · ");
-  } else if (result?.kind === "video" && scope) {
-    message = scope + " · 재검사 통과";
-  } else if (result?.verified_strengths?.[0]?.reduction_percent === 0 && result.danger_segments?.length === 0) {
-    message = "원본에서 위험 미검출 · 감광 0%";
+  } else if (result?.kind === "video") {
+    const choice = result.verified_strengths?.[0];
+    const parts = [scope, choice ? "재검사 통과" : "보정본 준비됨"];
+    if (choice) {
+      parts.push("기본 감광 " + choice.reduction_percent + "%");
+      const effects = {red_chroma: "적색 채도 보정", temporal: "밝기 변화 완화", pattern: "패턴 흐림"};
+      for (const effect of choice.corrections || []) {
+        if (effects[effect]) parts.push(effects[effect]);
+      }
+    }
+    message = parts.filter(Boolean).join(" · ");
   }
   if (status.textContent !== message) status.textContent = message;
   status.title = types.join(" · ");
@@ -597,6 +604,17 @@ function renderLibrary(){
 function showPage(page){for(const name of["player","library"]){const link=$("nav-"+name);if(name===page)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");}const library=page==="library";$("player-view").hidden=library;$("full-library").hidden=!library;$("nav-player").classList.toggle("active",!library);$("nav-library").classList.toggle("active",library);$("page-title").textContent=library?"영상 보관함":"플레이어";}
 async function selectVideo(item){if(state.deletingVideos.has(item.id))return;state.version++;dangerSkip.reset();riskTimeline.setSegments();state.current=item;state.jobs=[];state.view="original";video.pause();compare.pause();for(const id of["play","mute","volume","seek","speed","fullscreen"])$(id).disabled=true;$("resolution").textContent="불러오는 중";video.src=item.url;compare.removeAttribute("src");$("dropzone").hidden=true;$("main-pane").hidden=false;$("compare-pane").hidden=true;$("main-label").textContent="원본";$("stage").classList.remove("compare-mode");document.body.classList.add("has-video");$("active-filename").textContent=item.name;$("active-filename").title=item.name;$("current-time").textContent="00:00";$("duration").textContent="00:00";$("seek").value=0;$("main-mask").replaceChildren();$("compare-mask").replaceChildren();try{localStorage.setItem("lumi-video",item.id);}catch{}renderLibrary();showPage("player");updateControls();await refreshJobs(state.modelId);}
 async function sendVideo(file){if(!file||state.uploading)return;if(!/\.(mp4|webm|mov|m4v)$/i.test(file.name))return toast("MP4, WEBM 또는 MOV 영상을 선택해 주세요.",true);if(file.size>(state.config.video_limit_mb||300)*1048576)return toast("영상은 "+(state.config.video_limit_mb||300)+" MB 이하로 올려 주세요.",true);state.uploading=true;$("upload-percent").textContent="0%";$("upload-bar").style.width="0%";showPage("player");$("upload-progress").hidden=false;$("upload-label").textContent="영상 업로드 중";$("upload-button").disabled=true;updateControls();try{const item=await upload("/api/videos",file,{},p=>{$("upload-percent").textContent=p+"%";$("upload-bar").style.width=p+"%";if(p===100)$("upload-label").textContent="영상 준비 중";});state.videos=await api("/api/videos");await selectVideo(item);toast("영상이 추가되었습니다.");}catch(e){toast(e.message,true);}finally{state.uploading=false;$("upload-progress").hidden=true;$("upload-button").disabled=false;$("video-file").value="";updateControls();}}
+function formatElapsed(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const parts = [];
+  if (hours) parts.push(hours + "시간");
+  if (minutes) parts.push(minutes + "분");
+  parts.push(total % 60 + "초");
+  return parts.join(" ");
+}
+
 function jobTimeText(job, now) {
   const queued = job.status === "queued";
   const running = job.status === "running";
@@ -605,11 +623,11 @@ function jobTimeText(job, now) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return "";
 
   const label = queued ? "대기" : running ? "경과" : "소요";
-  const elapsed = label + " " + formatTime((to - from) / 1000);
+  const elapsed = label + " " + formatElapsed((to - from) / 1000);
   if (!running) return elapsed;
 
   const remaining = Math.ceil((Date.parse(job.estimated_finish_at) - now) / 1000);
-  return elapsed + " · " + (remaining > 0 ? "약 " + formatTime(remaining) + " 남음" : "예상 계산 중");
+  return elapsed + " · " + (remaining > 0 ? "약 " + formatElapsed(remaining) + " 남음" : "예상 계산 중");
 }
 
 function jobProgress(job, title, now) {

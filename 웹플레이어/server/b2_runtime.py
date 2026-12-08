@@ -8,11 +8,11 @@ from pathlib import Path
 import signal
 import subprocess
 
-from server.contracts import B2_ID, RUNNER_VERSIONS, LUMI12_ID, Prediction
+from server.contracts import B2_ID, RUNNER_VERSIONS, LUMI20_ID, Prediction
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "colab" / "b2_video.py"
-LUMI12_LOCAL_DEPS = ROOT / ".venv" / "lumi12-deps"
+LUMI20_LOCAL_DEPS = ROOT / ".venv" / "lumi20-deps"
 logger = logging.getLogger(__name__)
 
 
@@ -69,9 +69,12 @@ async def run_prediction(python, source, destination, model_id, *, analysis_mode
     ) else "0"
     if deps := env.get("LUMI_B2_DEPS"):
         env["PYTHONPATH"] = deps + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    if model_id == LUMI12_ID and LUMI12_LOCAL_DEPS.is_dir():
-        paths = [env.get("PYTHONPATH"), str(LUMI12_LOCAL_DEPS)]
-        env["PYTHONPATH"] = os.pathsep.join(path for path in paths if path)
+    if model_id == LUMI20_ID:
+        for deps_dir in (LUMI20_LOCAL_DEPS, ROOT / ".venv" / "lumi12-deps"):
+            if deps_dir.is_dir():
+                paths = [env.get("PYTHONPATH"), str(deps_dir)]
+                env["PYTHONPATH"] = os.pathsep.join(path for path in paths if path)
+                break
     if bin_dir := env.get("LUMI_B2_FFMPEG_DIR"):
         env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
     arguments = [python, str(RUNNER), str(source), str(destination), RUNNER_VERSIONS[model_id], analysis_mode]
