@@ -1,6 +1,6 @@
-# 루미 2.0
+# 루미 1.2
 
-플레이어에서 **루미 2.0**을 선택하면 이 폴더의 판별기와 보정기를 실행합니다. 기반 엔진의 배포 버전은 1.2.2입니다.
+플레이어에서 **루미 1.2**을 선택하면 이 폴더의 판별기와 보정기를 실행합니다. 기반 엔진의 배포 버전은 1.2.2입니다. 전체 유형 보정에서는 학습한 프레임 간 평균 색상 변화 기준으로 후보의 위험 구간을 먼저 검사할지, 바로 전체를 검사할지 선택합니다. 유형을 일부만 선택하면 기존 구간 우선 방식을 사용합니다. 보정본은 선택한 모든 유형의 전체 프레임 재검사를 통과해야 저장됩니다.
 
 | 설정 | 적용 방식 |
 |---|---|
@@ -16,11 +16,11 @@
 
 ## 실행 환경
 
-루미 2.0에는 NVIDIA CUDA GPU, CUDA 지원 PyTorch와 CuPy가 필요합니다. 로컬에서는 `LUMI_B2_PYTHON`에 지정된 Python을, Colab에서는 워커를 시작할 Python을 기준으로 설치합니다. CUDA 버전은 해당 Python에서 `import torch; print(torch.version.cuda)`로 확인합니다.
+루미 1.2에는 NVIDIA CUDA GPU, CUDA 지원 PyTorch와 CuPy가 필요합니다. 로컬에서는 `LUMI_B2_PYTHON`에 지정된 Python을, Colab에서는 워커를 시작할 Python을 기준으로 설치합니다. CUDA 버전은 해당 Python에서 `import torch; print(torch.version.cuda)`로 확인합니다.
 
 - CUDA 12.x 환경은 `python -m pip install "cupy-cuda12x[ctk]"`를 사용합니다.
 - CUDA 13.x 환경은 `python -m pip install "cupy-cuda13x[ctk]"`를 사용합니다.
 
-호환되는 CuPy와 CUDA 도구가 이미 설치되어 있다면 기존 환경을 사용합니다. Windows 로컬에서는 웹플레이어의 `.venv/lumi20-deps/`에 따로 설치한 의존성도 루미 2.0를 실행할 때 읽습니다. [CuPy 설치 안내](https://docs.cupy.dev/en/stable/install.html)
+호환되는 CuPy와 CUDA 도구가 이미 설치되어 있다면 기존 환경을 사용합니다. Windows 로컬에서는 웹플레이어의 `.venv/lumi12-deps/`에 따로 설치한 의존성도 루미 1.2를 실행할 때 읽습니다. [CuPy 설치 안내](https://docs.cupy.dev/en/stable/install.html)
 
 Colab에서는 CUDA용 CuPy 설치를 마친 뒤 `LUMI-GPU.ipynb`에서 워커를 시작합니다. 웹 서버에서 루미 모델에 원격 워커를 사용하려면 `LUMI_B2_REMOTE=1`을 설정합니다.

@@ -20,12 +20,12 @@ from urllib.parse import urlparse
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from server import b2_runtime, integrations, skip_captions
-from server.contracts import REFERENCE_MODELS, RUNNER_HAZARD_TYPES, RUNNER_MODELS, LUMI20_ID, JobRequest, ROI_ID, ROI_MODEL
+from server.contracts import REFERENCE_MODELS, RUNNER_HAZARD_TYPES, RUNNER_MODELS, LUMI12_ID, JobRequest, ROI_ID, ROI_MODEL
 from server.db import Store, now
 from server.hazard_chat import HazardQuestion, playback_event
 from server.subtitles import normalize
@@ -325,6 +325,8 @@ def create_app(data_dir=None):
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'"
         if path.startswith(("/api/", "/worker-media/")):
             response.headers["Cache-Control"] = "no-store"
+        elif path == "/" or (path.startswith("/assets/") and path.endswith((".js", ".css"))):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     def get_item(collection, item_id):
@@ -370,7 +372,7 @@ def create_app(data_dir=None):
 
     @app.get("/api/config")
     async def config():
-        return {"inference_configured": bool(os.getenv("COLAB_API_URL") or b2_runtime.local_python()), "subtitles_configured": bool(os.getenv("SUBTITLE_HANDLER") or os.getenv("SUBTITLE_MCP_URL")), "subtitle_language": "und" if os.getenv("SUBTITLE_HANDLER") == "subtitle_mcp.lecture_stt:transcribe" and not os.getenv("SUBTITLE_MCP_URL") else "ko", "scene_captions_configured": scene_model.paths() is not None, "hazard_chat_configured": True, "lumi_analysis_modes": True, "lumi_hazard_types": RUNNER_HAZARD_TYPES, "video_limit_mb": int(os.getenv("LUMI_VIDEO_LIMIT_MB", "300")), "model_limit_mb": int(os.getenv("LUMI_MODEL_LIMIT_MB", "1024"))}
+        return {"inference_configured": bool(os.getenv("COLAB_API_URL") or b2_runtime.local_python()), "subtitles_configured": bool(os.getenv("SUBTITLE_HANDLER") or os.getenv("SUBTITLE_MCP_URL")), "subtitle_language": "und" if os.getenv("SUBTITLE_HANDLER") == "subtitle_mcp.lecture_stt:transcribe" and not os.getenv("SUBTITLE_MCP_URL") else "ko", "scene_captions_configured": scene_model.paths() is not None, "hazard_chat_configured": True, "lumi_analysis_modes": True, "lumi_hazard_types": RUNNER_HAZARD_TYPES, "video_limit_mb": int(os.getenv("LUMI_VIDEO_LIMIT_MB", "300"))}
 
     chat_slots = asyncio.Semaphore(2)
 
@@ -441,6 +443,10 @@ def create_app(data_dir=None):
         if not items:
             return 0
         jobs = [job for job in store.all("jobs") if job["video_id"] in selected]
+        remove_saved_files(items, jobs)
+        return len(items)
+
+    def remove_saved_files(items, jobs):
         if any(job["status"] in ("queued", "running") or job["id"] in active for job in jobs):
             raise HTTPException(409, "진행 중인 분석이나 자막 생성이 끝난 뒤 삭제해 주세요.")
 
@@ -458,7 +464,7 @@ def create_app(data_dir=None):
                     staged = staging / str(index)
                     original.rename(staged)
                     moved.append((original, staged))
-            store.remove_videos([item["id"] for item in items], [job["id"] for job in jobs])
+            store.remove_saved_items([item["id"] for item in items], [job["id"] for job in jobs])
         except Exception as error:
             for original, staged in reversed(moved):
                 staged.rename(original)
@@ -470,7 +476,6 @@ def create_app(data_dir=None):
             shutil.rmtree(staging)
         except OSError:
             logger.warning("Could not clean up staged files in %s", staging)
-        return len(items)
 
     @app.delete("/api/videos/{video_id}")
     async def delete_video(video_id: str):
@@ -492,17 +497,6 @@ def create_app(data_dir=None):
             items.append({**ROI_MODEL, "runnable": True})
         builtins = [{**entry, "runnable": b2_runtime.available()} for entry in RUNNER_MODELS.values()]
         return [*builtins, *items]
-
-    @app.post("/api/models", status_code=201)
-    async def upload_model(file: UploadFile = File(...), name: str = Form(""), input_range: str = Form("0_1")):
-        if input_range not in {"0_1", "minus1_1"}:
-            raise HTTPException(422, "입력 범위가 올바르지 않습니다.")
-        item = await save_upload("models", file, int(os.getenv("LUMI_MODEL_LIMIT_MB", "1024")) * 1024 * 1024, {".onnx", ".pt", ".pth", ".keras", ".h5"})
-        item["filename"] = item["name"]
-        item["name"] = name.strip()[:80] or Path(item["name"]).stem
-        item["format"] = item["extension"][1:]
-        item["input_range"] = input_range
-        return store.put("models", item)
 
     @app.get("/worker-media/{collection}/{item_id}")
     async def worker_media(collection: str, item_id: str, expires: int, sig: str):
@@ -530,16 +524,22 @@ def create_app(data_dir=None):
     @app.post("/api/videos/{video_id}/history/clear")
     async def clear_job_history(video_id: str, job_ids: list[str]):
         get_item("videos", video_id)
-        return {"removed": store.clear_job_history(video_id, job_ids)}
+        selected = set(job_ids)
+        jobs = [job for job in store.all("jobs")
+                if job["id"] in selected and job.get("video_id") == video_id
+                and job["status"] in ("completed", "failed", "cancelled")]
+        if jobs:
+            remove_saved_files([], jobs)
+        return {"removed": len(jobs)}
 
     @app.get("/api/jobs")
     async def jobs(video_id: str | None = None):
         rows = [job for job in store.all("jobs") if video_id is None or job["video_id"] == video_id]
         for job in rows:
-            if job.get("model_id") == LUMI20_ID:
+            if job.get("model_id") == LUMI12_ID:
                 for field in ("stage", "error"):
                     if job.get(field):
-                        job[field] = job[field].replace("루미 1.2", RUNNER_MODELS[LUMI20_ID]["name"])
+                        job[field] = job[field].replace("루미 2.0", RUNNER_MODELS[LUMI12_ID]["name"])
         return rows
 
     @app.post("/api/jobs", status_code=202)

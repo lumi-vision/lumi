@@ -1,4 +1,4 @@
-"""루미 2.0 (엔진 1.2.2). 격자 판정, 위험 영역 추적 감광, 포화 적색 보정 및 인코딩 후 전체 교차 재검사."""
+"""루미 1.2 (엔진 1.2.2). 격자 판정, 위험 영역 추적 감광, 포화 적색 보정 및 인코딩 후 전체 교차 재검사."""
 from __future__ import annotations
 
 import math
@@ -26,7 +26,7 @@ def _device(device):
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     if device != "cuda" or not torch.cuda.is_available():
-        raise ValueError("루미 2.0는 CUDA GPU가 필요합니다.")
+        raise ValueError("루미 1.2는 CUDA GPU가 필요합니다.")
     if os.name == "nt" and (torch.version.cuda or "").startswith("12.") and not os.getenv("CUDA_PATH"):
         from importlib.metadata import PackageNotFoundError, distribution
 
@@ -41,12 +41,12 @@ def _device(device):
     try:
         import cupy
     except (ImportError, OSError) as exc:
-        raise ValueError("루미 2.0 실행 환경에 CUDA용 CuPy를 설치해 주세요.") from exc
+        raise ValueError("루미 1.2 실행 환경에 CUDA용 CuPy를 설치해 주세요.") from exc
     try:
         if not cupy.cuda.is_available():
             raise ValueError("CuPy에서 CUDA GPU를 사용할 수 없습니다.")
     except cupy.cuda.runtime.CUDARuntimeError as exc:
-        raise ValueError("루미 2.0 실행 환경의 CUDA 런타임을 확인해 주세요.") from exc
+        raise ValueError("루미 1.2 실행 환경의 CUDA 런타임을 확인해 주세요.") from exc
     return device
 
 
@@ -441,7 +441,40 @@ def render(source, target, fps, M8, R8, percent, encoder_factory, timing, on_fra
         cap.release()
 
 
-def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, deadline, helpers):
+# Fitted on paired region/full verification timings (24 x 16 BGR channel means).
+# A decoding mismatch or a different label selection uses the original region-first route.
+REGION_FIRST_ABOVE_COLOR_CHANGE = 22.551500779710032
+
+
+def prefer_region_first(path, expected_frames):
+    import cv2
+    import numpy as np
+
+    cap = cv2.VideoCapture(str(path))
+    previous = None
+    summed_change = 0.0
+    frames = 0
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            small = cv2.resize(frame, (24, 16), interpolation=cv2.INTER_AREA)
+            means = small.mean(axis=(0, 1))
+            if previous is not None:
+                summed_change += np.abs(means - previous).sum()
+            previous = means
+            frames += 1
+    except cv2.error:
+        return True
+    finally:
+        cap.release()
+    if frames != expected_frames or frames < 2:
+        return True
+    return summed_change / ((frames - 1) * 3) > REGION_FIRST_ABOVE_COLOR_CHANGE
+
+
+def process_lumi12(source, destination, analysis_mode, hazard_types, *, report, deadline, helpers):
     """helpers = b2_video 의 probe·source_timing·candidate_encoder·AnalysisProgress (플레이어와 같은 인코딩·시간축)."""
     from tempfile import TemporaryDirectory
     from time import monotonic
@@ -452,7 +485,7 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
     source, destination = Path(source), Path(destination)
     ffmpeg = shutil.which("ffmpeg") if verify else None
     if verify and not ffmpeg:
-        raise ValueError("루미 2.0 보정 영상 인코딩에는 FFmpeg가 필요합니다.")
+        raise ValueError("루미 1.2 보정 영상 인코딩에는 FFmpeg가 필요합니다.")
     progress = helpers["AnalysisProgress"](report)
     progress.update(0, "원본 영상 확인 중")
     frame_count, fps, boundaries = helpers["probe_timeline"](source, allow_short_lead=not verify)
@@ -467,7 +500,7 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
     tick = lambda a, b, stage: (lambda done: progress.update(a + (b - a) * min(done, frame_count) // max(1, frame_count), stage))
     orig = analyze(source, fps, labels, device, masks=verify, on_chunk=tick(2, 30 if verify else 94, "원본 검사 중"))
     if orig["T"] != frame_count:
-        raise ValueError("루미 2.0 원본 분석의 프레임 수가 영상 정보와 다릅니다.")
+        raise ValueError("루미 1.2 원본 분석의 프레임 수가 영상 정보와 다릅니다.")
     segs = segments(orig, fps, labels, boundaries)
     helpers["publish_original_intervals"](destination, segs)
     if not verify:
@@ -500,7 +533,7 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
     verified = []
     used_family = None
     used_pattern_blur = False
-    with TemporaryDirectory(prefix="lumi20-", dir=destination.parent) as directory:
+    with TemporaryDirectory(prefix="lumi12-", dir=destination.parent) as directory:
         work = Path(directory)
         tried = {}
 
@@ -511,10 +544,10 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
                    blur_frames=pattern_frames, blur_sigma=sigma)
             n_enc, fps_enc = helpers["probe"](path)
             if n_enc != frame_count or abs(fps_enc - fps) > .001:
-                raise ValueError("루미 2.0 후보의 시간축이 원본과 일치하지 않습니다.")
+                raise ValueError("루미 1.2 후보의 시간축이 원본과 일치하지 않습니다.")
             begin = (a + b) // 2
             limited = bool(p and ranges != [(0, frame_count)])
-            if limited:
+            if limited and (set(labels) != set(LABELS) or prefer_region_first(path, frame_count)):
                 midpoint = (begin + b) // 2
                 partial = analyze(path, fps, labels, device, ranges=ranges, total=frame_count,
                                   on_chunk=tick(begin, midpoint, f"감광 {p}% 위험 구간 재검사 중"))
@@ -526,11 +559,11 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
             chk = analyze(path, fps, labels, device,
                               on_chunk=tick(begin, b, f"감광 {p}% 후보 전체 재검사 중"))
             if chk["T"] != frame_count:
-                raise ValueError("루미 2.0 재검사에서 일부 프레임을 확인하지 못했습니다.")
+                raise ValueError("루미 1.2 재검사에서 일부 프레임을 확인하지 못했습니다.")
             ok = passes(chk, labels)
-            if os.getenv("LUMI20_DEBUG") or os.getenv("LUMI12_DEBUG"):
+            if os.getenv("LUMI12_DEBUG"):
                 left = {l: round(float(chk["labels"][l].sum()) / fps, 2) for l in labels if chk["labels"][l].any()}
-                sys.stderr.write("LUMI20_TRY " + __import__("json").dumps({"family": fam, "percent": p, "G_left_sec": left,
+                sys.stderr.write("LUMI12_TRY " + __import__("json").dumps({"family": fam, "percent": p, "G_left_sec": left,
                                  "B2_flash_left_sec": round(float(chk["v1_flashy"].sum()) / fps, 2)}, ensure_ascii=False) + chr(10))
             tried[(fam, p)] = (ok, path)
             if not ok:
@@ -578,8 +611,8 @@ def process_lumi20(source, destination, analysis_mode, hazard_types, *, report, 
                 choice["corrections"] = ["pattern"]
             out.append(choice)
     result = {"danger_segments": segs, "verified_strengths": out, **scope}
-    if os.getenv("LUMI20_DEBUG") or os.getenv("LUMI12_DEBUG"):
-        sys.stderr.write("LUMI20_REG " + __import__("json").dumps({"regions": reg_info, "family": used_family}, ensure_ascii=False) + chr(10))
+    if os.getenv("LUMI12_DEBUG"):
+        sys.stderr.write("LUMI12_REG " + __import__("json").dumps({"regions": reg_info, "family": used_family}, ensure_ascii=False) + chr(10))
     if out:
         return {"kind": "video", "output_path": str(destination), "processed_danger_segments": [], **result}
     return {"kind": "detection", **result}

@@ -1,0 +1,42 @@
+{
+  "model": {
+    "feature": "temporal_change",
+    "threshold": 22.551500779710032,
+    "left": "full_only",
+    "right": "region_first"
+  },
+  "train_sources": [
+    1,
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10
+  ],
+  "test_sources": [
+    3,
+    11,
+    12,
+    14
+  ],
+  "training": {
+    "candidates": 16,
+    "omitted_region_checks": 11,
+    "full_checks": 11,
+    "different_decisions": 0,
+    "baseline_seconds": 89.10961270006374,
+    "planned_seconds": 66.90862459968776,
+    "always_full_seconds": 73.53156610007863
+  },
+  "held_out": {
+    "candidates": 8,
+    "omitted_region_checks": 7,
+    "full_checks": 7,
+    "different_decisions": 0,
+    "baseline_seconds": 30.164352400111966,
+    "planned_seconds": 21.11876189999748,
+    "always_full_seconds": 22.820562100037932
+  }
+}
