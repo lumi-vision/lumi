@@ -2,7 +2,7 @@
 
 영상에서 섬광과 반복 무늬를 찾고, 보정본을 같은 모델로 다시 검사합니다. 플레이어는 재검사를 통과한 보정본만 표시합니다.
 
-**2026.12.15** · [Windows 패키지 브랜치](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/sandbox) · [이전 기록](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/e0d89d1f051363cb9764d75df8883c57ee7e0e3f)
+**2026.12.15** · [Windows 포터블 패키지](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/releases/tag/portable-2026-12-15) · [Docker 구성](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/docker) · [이전 기록](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/e0d89d1f051363cb9764d75df8883c57ee7e0e3f)
 
 ## 코드 구성
 
