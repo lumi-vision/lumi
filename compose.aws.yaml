@@ -1,0 +1,24 @@
+name: lumi-aws-player
+services:
+  player:
+    image: lumi-player:2026.12.15
+    platform: linux/amd64
+    pull_policy: never
+    init: true
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - library:/opt/lumi/data
+      - type: bind
+        source: ./resources/relay.json
+        target: /opt/lumi/resources/relay.json
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+volumes:
+  library:
