@@ -1,0 +1,13 @@
+{
+  "_comment": "엔진 유형 → 사용자에게 보이는 표시 유형(2026-12-08 결정). 판정·측정·기준값·근거 연결은 엔진 유형 그대로 두고 화면·자막·챗봇 문장에서만 바꾼다. display는 표시 유형 목록, detail은 설명 문장에서 원래 유형을 구분하는 말이다. 표에 없는 유형은 이름 그대로 보인다. engines에 엔진 버전별로 덮어쓸 항목을 넣는다(없으면 default). 루트 챗봇(server/hazard_subtitles/display.py)과 웹플레이어(web_player/server/hazard_display.py, web/hazard-display.js)가 이 파일 하나를 읽는다.",
+  "default": {
+    "교집합": {"display": ["휘도 플래시", "빠른 장면 전환"], "detail": "두 유형이 겹친 구간"},
+    "정적 공간 패턴": {"display": ["공간 패턴"], "detail": "정지한 무늬"},
+    "동적 공간 패턴": {"display": ["공간 패턴"], "detail": "움직이는 무늬"}
+  },
+  "engines": {
+    "lumi-1.0": {},
+    "lumi-1.1": {},
+    "lumi-r2": {}
+  }
+}
