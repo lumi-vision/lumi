@@ -1,14 +1,22 @@
-# LUMI 웹플레이어
+# LUMI 웹플레이어 · Docker
 
 영상에서 섬광과 반복 무늬를 찾고, 보정본을 같은 모델로 다시 검사합니다. 플레이어는 재검사를 통과한 보정본만 표시합니다.
 
-**2026.12.15** · [Windows 포터블 패키지](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/releases/tag/portable-2026-12-15) · [Docker 구성](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/docker) · [이전 기록](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/e0d89d1f051363cb9764d75df8883c57ee7e0e3f)
+**2026.12.15** · [Windows 포터블 패키지](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/releases/tag/portable-2026-12-15) · [Docker 이미지와 체크섬](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/releases/tag/docker-2026-12-15) · [공통 소스](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/code-review) · [이전 기록](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/e0d89d1f051363cb9764d75df8883c57ee7e0e3f)
+
+## 컨테이너 구성
+
+하나의 Linux 컨테이너에서 웹플레이어와 설명 서버를 실행합니다. 웹플레이어는 MCP 1.x를, 설명 서버는 별도 Python 환경에서 MCP 2.x를 사용합니다. 영상 분석은 CPU 기반 자식 프로세스가 담당합니다.
+
+Compose는 웹 포트만 이 PC의 `127.0.0.1:8765`에 연결합니다. 설명 서버는 컨테이너 내부에서만 통신합니다. 업로드한 영상과 분석 결과는 `library` 볼륨에 보관합니다. 유료 중계 인증과 논문 검색 색인은 이미지에 포함하지 않아 외부 AI 장면 설명과 논문 원문 검색에는 별도 연결이 필요합니다.
 
 ## 코드 구성
 
 | 위치 | 역할 |
 | --- | --- |
-| [desktop](desktop) | Windows 창과 로컬 서버 |
+| [Dockerfile](Dockerfile) · [compose.yaml](compose.yaml) | Linux x86-64 CPU 이미지, 로컬 포트와 영상 저장 볼륨 |
+| [docker](docker) | 웹·설명 서버 시작, 상태 검사와 라이브러리 구성 |
+| [desktop](desktop) | Windows 전용 실행기 소스. Docker 이미지에서 제외 |
 | [resources/apps/web_player](resources/apps/web_player) | 영상 보관함, 분석 요청, 재생 화면과 위험 구간 건너뛰기 |
 | [resources/core/engine](resources/core/engine) | 모델 선택, 실행과 분석 결과 재사용 |
 | [models](models) | R1 규칙 판정, R2 주파수 분석, DL 공간 패턴 검출과 감광 |
@@ -24,7 +32,7 @@
 
 [판정 출처](resources/core/explanation/decision.py)는 규칙 기반 결과와 학습 모델 결과를 구분합니다. 장면 관찰과 별도 측정은 설명 자료로 쓰며 RegNetY의 내부 판정 근거로 단정하지 않습니다.
 
-## 검증 기록
+## 모델 검증 기록
 
 CPU에서 영상 5편의 감광본을 생성하고 인코딩 후 7개 유형을 다시 검사했습니다. 아래 수치는 각 영상에서 공간 패턴으로 검출된 프레임 수와 원본 대비 평균 밝기입니다.
 
