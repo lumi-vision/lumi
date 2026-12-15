@@ -5,8 +5,10 @@ from contextlib import closing
 import cv2
 import numpy as np
 
+from .foreground import preserve_detail
+from .full_field import compress_field
 from .stabilize import StableMask
-from .stripes import correct_stripes
+from .stripes import correct_stripes, fabric_contrast
 from .temporal import coverage, ramp
 from ..residual_correction import neutralize_red
 
@@ -184,8 +186,16 @@ def render(plan, source, model, people, write):
     # For persistent flashes, escalate the shoulder locally after a failed encode.
     if not plan.sustained and not plan.long_pattern:
         strength = np.minimum(4., strength + ramp(plan.flash_retries >= 1, fps, .12, .29))
-    retry = ramp(plan.repeats > 0, fps, .08, .14)
-    stronger = ramp(plan.repeats >= 2, fps, .08, .14)
+    recurring = plan.repeats > 0
+    # A residual can move into a fade frame after encoding. Include it in
+    # the contrast pass immediately instead of starting a new dimming ramp.
+    if plan.brief_pattern and recurring.any():
+        recurring = recurring | plan.remaining
+    retry = ramp(recurring, fps, .08, .14)
+    stronger = sum(ramp(plan.repeats >= n, fps, .08, .14) for n in (2, 3, 4))
+    # Avoid reverting all successful local corrections on the last attempt.
+    final_mask = ramp(plan.remaining, fps, .04, .16) if plan.uniform and not plan.sparse else None
+    uniform = plan.uniform and plan.sparse
     stable = StableMask()
     cap = cv2.VideoCapture(str(source))
     try:
@@ -212,14 +222,32 @@ def render(plan, source, model, people, write):
                         if recovery is not None and recovery[i] > 0:
                             extra = recover_texture(frame, p) * recovery[i]
                         alpha = pattern_alpha(p, stable.update(frame, p), persons.get(i), extra)
+                        before = current
                         # Avoid stacking the extra stripe correction on flash dimming.
                         corrected = None
-                        if retry[i] and not plan.uniform:
+                        if retry[i] and not uniform:
                             corrected = correct_stripes(
-                                current, alpha, persons.get(i), retry[i], stronger[i])
+                                current, alpha, persons.get(i), 1., stronger[i], sparse=plan.sparse)
                         if corrected is not None:
+                            # Cross-fade from the ordinary correction, not from an
+                            # unmodified frame, at the edges of a retry interval.
+                            blend = float(retry[i])
+                            # A brief grating needs a single contrast envelope.
+                            # Mixing through ordinary dimming first creates a dip
+                            # in the frames leading into and out of the texture.
+                            if plan.brief_pattern:
+                                retain = .36 * max(0., 1. - float(stronger[i]))
+                                blend *= 1. - retain
+                            elif plan.short_pattern:
+                                # Restore the current frame's lines after flash
+                                # correction. Each unsuccessful retry tapers this.
+                                retain = .132 * max(0., 1. - float(stronger[i]))
+                                corrected = cv2.addWeighted(before, retain, corrected, 1.-retain, 0)
+                            if blend < 1.:
+                                regular = before if plan.brief_pattern else dim(current, alpha, amounts[i])
+                                corrected = cv2.addWeighted(regular, 1.-blend, corrected, blend, 0)
                             current = corrected
-                        elif residual[i] and not plan.uniform and not plan.flash[i]:
+                        elif residual[i] and not uniform and not plan.flash[i]:
                             # Do not apply a second global attenuation to dark stripes.
                             # Recover alternating edges where the student missed a ridge.
                             edges = recover_texture(frame, p)
@@ -228,9 +256,18 @@ def render(plan, source, model, people, write):
                             capped = compress_stripes(current, support, mix)
                             current = dim(capped, alpha, amounts[i] * (1. - mix))
                         else:
-                            current = dim(current, alpha, amounts[i], highlights=not plan.uniform)
+                            current = dim(current, alpha, amounts[i], highlights=not uniform)
+                        if final_mask is not None and final_mask[i]:
+                            current = fabric_contrast(before, current, alpha, final_mask[i])
+                        if retry[i] and not uniform:
+                            # Retain foreground texture on every contrast pass.
+                            # Reduce recovery locally after repeated failures.
+                            detail = float(retry[i] * (1. - .12 * stronger[i]))
+                            current = preserve_detail(before, current, persons.get(i), p, detail)
                     else:
                         stable.reset()
+                    if plan.field_retry is not None and plan.field_retry[i]:
+                        current = compress_field(frame, current, plan.field_retry[i])
                     write(current)
             if cap.read()[0]:
                 raise ValueError("감광 중 원본 프레임 수가 달라졌습니다.")

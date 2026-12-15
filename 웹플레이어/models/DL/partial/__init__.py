@@ -6,6 +6,7 @@ import numpy as np
 from .student import StudentSegmenter
 from .person import PersonMasks
 from .natural import render
+from .full_field import residual_envelope
 from .temporal import ramp
 
 PATTERN = "공간 패턴"
@@ -29,18 +30,25 @@ class Plan:
         self.size = original.orig_width, original.orig_height
         self.fps = fps
         self.flags = flags(original, (PATTERN,))
+        self.remaining = self.flags.copy()
         self.flash = flags(original, FLASH)
         self.red = flags(original, RED)
         self.flash_retries = np.zeros(original.total_frames, np.uint8)
         self.red_retry = np.zeros_like(self.red)
         self.repeats = np.zeros_like(self.flash_retries)
         self.uniform = False
+        self.field_retry = None
         self.sparse = self.flags.mean() < .05
+        pattern_frames = np.flatnonzero(self.flags)
+        self.brief_pattern = bool(self.sparse and pattern_frames.size and
+                                  pattern_frames[-1] - pattern_frames[0] + 1 <= .5 * fps)
+        self.short_pattern = not self.sparse and self.flags.mean() < .5
         self.sustained = self.flash.mean() > .7 and self.flags.mean() < .55
         self.long_pattern = self.flags.mean() > .55 and np.count_nonzero(self.flags) > 1024
 
     def incorporate(self, checked):
         remaining = flags(checked, (PATTERN,))
+        self.remaining = remaining
         self.repeats += remaining & self.flags
         self.flags |= remaining
         flash = flags(checked, FLASH)
@@ -56,7 +64,7 @@ class Plan:
         for i in range(1, len(REDUCTIONS)):
             amount += (REDUCTIONS[i] - REDUCTIONS[i-1]) * ramp(
                 self.repeats >= i, self.fps, .08, .18)
-        if self.uniform:
+        if self.uniform and self.sparse:
             amount[self.flags] = REDUCTIONS[-1]
         return amount * ramp(self.flags, self.fps, 0., .14)
 
@@ -68,17 +76,20 @@ def correct(source, work, original, fps, timing, ffmpeg, encoder, check, passes,
     people = PersonMasks(device)
     count = original.total_frames
     elapsed = 0.
-    for i in range(len(REDUCTIONS) + 1):
-        plan.uniform = i == len(REDUCTIONS)
+    attempts = len(REDUCTIONS) + 1 + int(plan.long_pattern)
+    for i in range(attempts):
+        plan.uniform = i >= len(REDUCTIONS)
         started = monotonic()
         if i and deadline - started < elapsed + 10:
             break
         path = work / f"dim-{i}.mp4"
-        start = 22 + 12 * i
-        step = progress.frames(count, start, start+6, f"DL 부분 감광 {i+1}차")
+        start = 22 + 72 * i // attempts
+        stop = 22 + 72 * (i+1) // attempts
+        mid = (start+stop)//2
+        step = progress.frames(count, start, mid, f"DL 부분 감광 {i+1}차")
         with encoder(source, path, *plan.size, fps, ffmpeg, timing, codec=CODEC, on_frame=step) as write:
             render(plan, source, model, people, write)
-        checked = check(path, progress.frames(count, start+6, start+12, f"DL 감광본 재검사 {i+1}차"))
+        checked = check(path, progress.frames(count, mid, stop, f"DL 감광본 재검사 {i+1}차"))
         if passes(checked):
             effects = ["pattern"]
             if plan.flash.any():
@@ -87,6 +98,14 @@ def correct(source, work, original, fps, timing, ffmpeg, encoder, check, passes,
                 effects.append("red_chroma")
             return path, effects, checked
         path.unlink(missing_ok=True)
-        plan.incorporate(checked)
+        if i == len(REDUCTIONS) and plan.long_pattern:
+            # Repeat the same source-based render. Only the new residual
+            # windows can receive a field-wide correction on this extra pass.
+            pending = flags(checked, (PATTERN,))
+            if not pending.any() or flags(checked, FLASH + RED).any():
+                break
+            plan.field_retry = residual_envelope(pending, fps, plan.remaining)
+        elif i+1 < attempts:
+            plan.incorporate(checked)
         elapsed = monotonic() - started
     return None
