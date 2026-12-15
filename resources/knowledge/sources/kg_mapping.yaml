@@ -110,7 +110,7 @@ assumptions:   # (:Parameter)-[:ASSUMES]->(:Assumption). 엔진 버전별 노드
       fields: [diagonal_inch, viewing_distance_cm]
 
 metrics:   # (:Parameter)-[:CHECKED_BY]->(:Metric). 엔진 frame_metrics_df의 열 이름(명세 02 §4)
-  pattern_drift_hz: 무늬 위상 이동 속도(루미 DL만 기록)
+  pattern_drift_hz: 무늬 위상 이동 속도(루미 R2만 기록)
   lum_step_area: 프레임별 휘도 전이 면적 비율(휘도 플래시·장면 전환 상태 중 큰 값, temporal.py TemporalTransitionEngine.update)
   red_step_area: 프레임별 적색 전이 면적 비율
   lum_transitions_1s: 직전 1초 휘도 교대 전이 수

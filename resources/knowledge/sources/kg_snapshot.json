@@ -253,7 +253,7 @@
   {"id": "metric:lum_transitions_1s", "label": "Metric", "props": {"name": "lum_transitions_1s", "text": "직전 1초 휘도 교대 전이 수"}},
   {"id": "metric:pattern_area", "label": "Metric", "props": {"name": "pattern_area", "text": "무늬 면적 비율"}},
   {"id": "metric:pattern_cpd", "label": "Metric", "props": {"name": "pattern_cpd", "text": "무늬 공간 주파수(cpd)"}},
-  {"id": "metric:pattern_drift_hz", "label": "Metric", "props": {"name": "pattern_drift_hz", "text": "무늬 위상 이동 속도(루미 DL만 기록)"}},
+  {"id": "metric:pattern_drift_hz", "label": "Metric", "props": {"name": "pattern_drift_hz", "text": "무늬 위상 이동 속도(루미 R2만 기록)"}},
   {"id": "metric:pattern_pairs", "label": "Metric", "props": {"name": "pattern_pairs", "text": "명암 쌍 수"}},
   {"id": "metric:pattern_score", "label": "Metric", "props": {"name": "pattern_score", "text": "프레임별 공간 패턴 분류 점수"}},
   {"id": "metric:red_step_area", "label": "Metric", "props": {"name": "red_step_area", "text": "프레임별 적색 전이 면적 비율"}},

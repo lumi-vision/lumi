@@ -465,8 +465,11 @@ def test_3engine_migration_plan_apply_idempotent_and_guards():
     assert migrate.validate_seed(seed) == []
 
     before = _backup_state()
+    backup_path = Path(r"C:\Users\lg\.gemini\antigravity\scratch\lumi-v3-handoff\backups\auradb_backup_2026-12-15_pre_3engine.json")
+    assert migrate.verify_backup_file(backup_path, before.state_hash)
     plan = migrate.plan_3engine_migration(seed, seed_sha, before)
     assert plan.conflicts == ()
+    assert plan.warnings == ()
     assert len(plan.nodes_to_create) == 86
     assert len(plan.nodes_to_delete) == 24
     assert len(plan.edges_to_create) == 190
@@ -474,6 +477,8 @@ def test_3engine_migration_plan_apply_idempotent_and_guards():
     assert len(plan.engine_prop_updates) == 71
     assert len(plan.code_claim_prop_updates) == 3
     assert len(plan.edge_seq_updates) == 520
+    drift_patch = [p for p in plan.engine_prop_updates if p["id"] == "metric:pattern_drift_hz"]
+    assert len(drift_patch) == 1 and drift_patch[0]["patch"]["text"] == "무늬 위상 이동 속도(루미 R2만 기록)"
 
     # Guard 1: Academic literature Claim edit MUST be rejected
     tampered = deepcopy(seed)

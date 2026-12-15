@@ -34,6 +34,7 @@ RESOURCES_ROOT = APP_ROOT / "resources"
 if str(RESOURCES_ROOT) not in sys.path:
     sys.path.insert(0, str(RESOURCES_ROOT))
 
+from knowledge.graph.build import SNAPSHOT_FILE, load_sources  # noqa: E402
 from knowledge.graph.graph import KGBackendError, MemoryGraph  # noqa: E402
 from knowledge.graph.migration import (  # noqa: E402
     EDGE_SYNC_KEYS,
@@ -42,6 +43,7 @@ from knowledge.graph.migration import (  # noqa: E402
     DatabaseState,
     MigrationConflictError,
     MigrationError,
+    build_p1_delta,
     compute_state_hash,
     edge_key,
 )
@@ -98,6 +100,67 @@ ALLOWED_DELETED_NODE_IDS = frozenset(
     {f"parameter:lumi-1.1:{name}" for name in RETIRED_LUMI11_PARAM_NAMES}
     | {f"code:lumi-1.1:PSEConfig.{name}" for name in RETIRED_LUMI11_PARAM_NAMES}
 )
+
+# 정확히 보고·승인된 구형 lumi-1.1 패턴 규칙 관계 56개의 고정 SHA-1 키 목록
+ALLOWED_DELETED_EDGE_KEYS = frozenset({
+    "0e54eaecdd513301df64dc904b6de9455da0cf56",  # parameter:lumi-1.1:pattern_min_pairs -[DEFINED_IN]-> code
+    "11e1077b8fee25e069b1efa5b3895faa9be6d121",  # parameter:lumi-1.1:pattern_min_duration_sec -[DEFINED_IN]-> code
+    "160ac821589a05b03020f9a37ab1f5ac1cfd59fc",  # parameter:lumi-1.1:pattern_area_min -[CHECKED_BY]-> metric
+    "1d093af1967fa36931fbe5eefc7ce2cfcb4f38fc",  # parameter:lumi-1.1:dynamic_pattern_area_min -[IN_ENGINE]-> engine:lumi-1.1
+    "225b1a1bb614d5b9f059fac45f1f5389bad84a8c",  # criterion:O07.area -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_area_min
+    "2a6819d76cbadef968104abf1ef81315c1a4b211",  # parameter:lumi-1.1:pattern_min_duration_sec -[IN_ENGINE]-> engine:lumi-1.1
+    "341ed0a92fbe136a1317cf268b95da40f1bd6c39",  # engine:lumi-1.1 -[CHANGED_FROM]-> engine:lumi-1.0
+    "3601d90941a00a3c0f6849ead6dcb7a871bdc083",  # criterion:O08.pairs -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_min_pairs
+    "38ea6ea5fb446be66687cb1863cbe25696588f39",  # criterion:O08.motion -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dynamic_pattern_drift_hz_min
+    "439051f84a7de6c5b3bfc14f5f36fb41d074c030",  # criterion:O08.motion -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dynamic_pattern_mask_iou_max
+    "449607333949e13db9a573e48f4c9bab64d55cdd",  # criterion:O08.motion -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dynamic_pattern_orient_dps_min
+    "49b47987010d8e5eb92fe6c1b8e0496b3301a8b0",  # parameter:lumi-1.1:dynamic_pattern_lum_diff_min_cd_m2 -[IN_ENGINE]-> engine:lumi-1.1
+    "58aecd2e46f34c1b0eeb275fbc4e83420f03d38e",  # parameter:lumi-1.1:pattern_fft_energy_ratio_min -[DEFINED_IN]-> code
+    "5ccff1051273ba31c43e00ee0d4c5cf05fb364fa",  # criterion:O07.fft_path -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_fft_energy_ratio_min
+    "6337280ce8adced8da99e05584ea98691086c067",  # parameter:lumi-1.1:dynamic_pattern_orient_dps_min -[DEFINED_IN]-> code
+    "64adc51b77105cf050c65cd01f55eef49103e404",  # criterion:O08.area -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dynamic_pattern_area_min
+    "66823e14bc367229d828a17fe24bc6d37a6de1ae",  # criterion:O08.duration -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_min_duration_sec
+    "68ab782c56509d09d020378bf0ac0dc3802a240a",  # hazard:static_spatial_pattern -[SHOWN_AS]-> display:공간 패턴
+    "6a3e54e9a404706d5ba3ced1eabe6529ff84460a",  # parameter:lumi-1.1:pattern_cpd_min -[DEFINED_IN]-> code
+    "70997e51c4114e03aa9148bf6eb4a3e0ecfef740",  # parameter:lumi-1.1:pattern_fft_energy_ratio_min -[IN_ENGINE]-> engine:lumi-1.1
+    "70f4097ba579e32171030e21110de559a16f622b",  # parameter:lumi-1.1:pattern_hysteresis_cd_m2 -[IN_ENGINE]-> engine:lumi-1.1
+    "7d4462af57e4cb3b40720446a7c7965ff95bb181",  # criterion:O07.cpd -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_cpd_max
+    "89c7195ff12ea1dab54b809979dcc6848d8ec977",  # parameter:lumi-1.1:dynamic_pattern_lum_diff_min_cd_m2 -[DEFINED_IN]-> code
+    "8c01ed946954b9b89b50f05803b7966efe4cc27a",  # criterion:O08.motion -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dynamic_pattern_lum_diff_min_cd_m2
+    "8e4a8eb3bf23d78587b87cdb2bb06b29b7e18f09",  # parameter:lumi-1.1:pattern_area_min -[IN_ENGINE]-> engine:lumi-1.1
+    "903172de6dccba1f0ae7aa03be79893cad8f62e8",  # parameter:lumi-1.1:dynamic_pattern_drift_hz_min -[IN_ENGINE]-> engine:lumi-1.1
+    "93040592030544f5ca92ad4204e6c15a5ed0d674",  # criterion:O07.cpd -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_cpd_min
+    "97171384fef8ba2437fed727d1bd5f950c3327bb",  # criterion:O07.pairs -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_min_pairs
+    "9783fa75240c5e50769decfe4a0babbde9117748",  # parameter:lumi-1.1:pattern_hysteresis_cd_m2 -[DEFINED_IN]-> code
+    "9a3ced73f929ffb396c9f4558f03e27e7d78f129",  # parameter:lumi-1.1:dynamic_pattern_mask_iou_max -[DEFINED_IN]-> code
+    "9c8b88e2e88110d479c098e4dba0805a7c278374",  # parameter:lumi-1.1:pattern_cpd_max -[DEFINED_IN]-> code
+    "9daa51834e11527822f591e603d9491f7a83c5b2",  # parameter:lumi-1.1:dynamic_pattern_lum_diff_min_cd_m2 -[ASSUMES]-> assumption
+    "9dadc9614ba0990fc05ed4ad9d605f27fd2fffa3",  # parameter:lumi-1.1:pattern_hysteresis_cd_m2 -[ASSUMES]-> assumption
+    "a6c696dd7f739966235b54273adf61388709db6f",  # parameter:lumi-1.1:pattern_cpd_max -[CHECKED_BY]-> metric
+    "a938caad1ba476511f54a27245f1bde8cf70535e",  # parameter:lumi-1.1:pattern_min_pairs -[IN_ENGINE]-> engine:lumi-1.1
+    "aa94aaf49305f1b6614bbbdd314a10d32ced3ff9",  # criterion:O07.contrast -[IMPLEMENTED_AS]-> parameter:lumi-1.1:bright_michelson_min
+    "af36100ce278e765e6ee0bdf97c5a2f7f91a5aa8",  # parameter:lumi-1.1:pattern_min_pairs -[CHECKED_BY]-> metric
+    "b9dd7964b66a30c6991e696f6a3760dd8b9d5bf7",  # engine:lumi-1.1 -[CHECKS]-> hazard:static_spatial_pattern
+    "ba46d15eeb79d461850c66477ec4f26df705e407",  # parameter:lumi-1.1:pattern_cpd_max -[ASSUMES]-> assumption
+    "c1b024837ea9b9496d4ca4a0e306f429c875e32d",  # parameter:lumi-1.1:pattern_cpd_min -[ASSUMES]-> assumption
+    "c2d602157ccf9dd7dab9db47d7364df11784673e",  # parameter:lumi-1.1:dynamic_pattern_drift_hz_min -[DEFINED_IN]-> code
+    "c8c45251031806af6f18b13ac9d576f45a236aa2",  # parameter:lumi-1.1:pattern_area_min -[DEFINED_IN]-> code
+    "d643691d3c2e6ec433149ad391dfb015dd1a4078",  # parameter:lumi-1.1:dynamic_pattern_area_min -[DEFINED_IN]-> code
+    "d6e884990effdad05d2240a0a886783040f4edfb",  # parameter:lumi-1.1:dynamic_pattern_area_min -[CHECKED_BY]-> metric
+    "da1a7c96814a0e7efe9a451549231bd87c300a9d",  # hazard:dynamic_spatial_pattern -[SHOWN_AS]-> display:공간 패턴
+    "dcea1fe190d1eb09ec316c7ee443369c952cf9e2",  # parameter:lumi-1.1:dynamic_pattern_orient_dps_min -[IN_ENGINE]-> engine:lumi-1.1
+    "e082eaf428384fcaee113be515e12950a4b49d33",  # criterion:O07.contrast -[IMPLEMENTED_AS]-> parameter:lumi-1.1:delta_lum_min_cd_m2
+    "e1c9c5f43b37fcf9fd47b71219b7ae656e71e312",  # parameter:lumi-1.1:dynamic_pattern_drift_hz_min -[CHECKED_BY]-> metric
+    "e32c17c8b183285e4435e7de8a6c68f50c55f0ac",  # engine:lumi-1.1 -[CHECKS]-> hazard:dynamic_spatial_pattern
+    "ef6193dd8f2065c972f0aa07b821e94c104d0692",  # criterion:O07.contrast -[IMPLEMENTED_AS]-> parameter:lumi-1.1:dark_lum_limit_cd_m2
+    "f3647afcf844130e2417e1270a23a0c6e549f4bd",  # criterion:O07.hysteresis -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_hysteresis_cd_m2
+    "f489ccc7a8efd7d613448a44515d78878a107de7",  # parameter:lumi-1.1:pattern_cpd_min -[CHECKED_BY]-> metric
+    "f5229061aeaea9baaee9ce35101d06d6a4285470",  # parameter:lumi-1.1:dynamic_pattern_mask_iou_max -[IN_ENGINE]-> engine:lumi-1.1
+    "f78f36bba9fcaf6f2bff83a8fdd3fecb8a7fa909",  # criterion:O07.duration -[IMPLEMENTED_AS]-> parameter:lumi-1.1:pattern_min_duration_sec
+    "fc7bc29646a4dfb305f873fff1c0a8abdf446dea",  # parameter:lumi-1.1:pattern_cpd_max -[IN_ENGINE]-> engine:lumi-1.1
+    "fe526bdd5c1ebf1375c668561e6cc19de6c725fa",  # parameter:lumi-1.1:pattern_cpd_min -[IN_ENGINE]-> engine:lumi-1.1
+})
+EXPECTED_FULL_COUNTS = (86, 24, 190, 56, 71, 3, 520)
 
 # 코드 출처 Claim(claim:LUMI11-1)의 엔진 표기(루미 1.1 -> 루미 R2) 변경은 별도 승인으로 분리한다.
 CODE_CLAIM_ID = "claim:LUMI11-1"
@@ -416,14 +479,30 @@ def validate_seed(seed: dict) -> list[str]:
         o09_reasons = [e for e in edges if e["source"] == "hazard:neural_spatial_pattern" and e["type"] == "HAS_RISK_REASON"]
         if o09_reasons:
             errors.append("O09(공간 패턴)에 예상 밖 HAS_RISK_REASON 연결이 있습니다.")
+        drift_node = by_id.get("metric:pattern_drift_hz")
+        if not drift_node or drift_node["props"].get("text") != "무늬 위상 이동 속도(루미 R2만 기록)":
+            errors.append("metric:pattern_drift_hz.text가 '무늬 위상 이동 속도(루미 R2만 기록)'과 일치하지 않습니다.")
     except Exception as exc:
         errors.append(f"시드 그래프 투영 검증 실패: {type(exc).__name__}: {exc}")
+
+    # Also verify seed matches kg_snapshot.json + knowledge/sources/* round-trip when default files exist
+    snap_path = RESOURCES_ROOT / SNAPSHOT_FILE
+    if snap_path.is_file():
+        try:
+            snap = json.loads(snap_path.read_text(encoding="utf-8"))
+            rebuilt = build_p1_delta(snap, load_sources(RESOURCES_ROOT)).seed_snapshot
+            if rebuilt != seed:
+                errors.append("knowledge.seed.json이 현재 kg_snapshot.json 및 sources와 일치하지 않습니다.")
+        except Exception as exc:
+            errors.append(f"시드-원본 정합성 검증 실패: {type(exc).__name__}: {exc}")
 
     return errors
 
 
 def _edge_delete_allowed(edge: dict) -> bool:
     src, etype, tgt, props = edge["source"], edge["type"], edge["target"], edge["props"]
+    if edge.get("key") not in ALLOWED_DELETED_EDGE_KEYS:
+        return False
     if etype in IMMUTABLE_LITERATURE_EDGES:
         return False
     if src in ALLOWED_DELETED_NODE_IDS or tgt in ALLOWED_DELETED_NODE_IDS:
@@ -471,6 +550,10 @@ def _prop_update_category(node_id: str, label: str, prop: str, old_val: Any, new
         if prop == "line" and isinstance(old_val, int) and isinstance(new_val, int):
             return "engine"
         if prop == "upstream_path" and old_val == "웹플레이어/colab/lumi11/vdcoreps/config.py" and new_val == "core/engine/runner/lumi11/config.py":
+            return "engine"
+        return None
+    if label == "Metric" and node_id == "metric:pattern_drift_hz" and prop == "text":
+        if old_val == "무늬 위상 이동 속도(루미 1.1만 기록)" and new_val == "무늬 위상 이동 속도(루미 R2만 기록)":
             return "engine"
         return None
     if allowed_ids is not None and node_id in allowed_ids:
@@ -631,6 +714,18 @@ def plan_3engine_migration(seed: dict, seed_sha256: str, db_state: DatabaseState
                 edges_to_create.append(deepcopy(edge))
             else:
                 conflicts.append(f"승인 범위 밖 신규 관계: {edge['source']} -[{edge['type']}]-> {edge['target']}")
+
+    # 부분 적용된 불완전 상태 차단: 완전히 미적용(86/24/190/56/71/3/520) 또는 완료(0/0/0/0/0/0/0)만 허용
+    counts = (
+        len(nodes_to_create), len(nodes_to_delete),
+        len(edges_to_create), len(edges_to_delete),
+        len(engine_prop_updates), len(code_claim_prop_updates),
+        len(edge_seq_updates),
+    )
+    if not conflicts and counts not in ((0, 0, 0, 0, 0, 0, 0), EXPECTED_FULL_COUNTS):
+        conflicts.append(
+            f"예정 변경 건수가 승인된 전체 3엔진·9유형 차이와 다릅니다: actual={counts}, expected={EXPECTED_FULL_COUNTS}"
+        )
 
     target_hash = compute_seed_state_hash(seed, unmarked_inventory=db_state.unmarked_inventory)
     return ThreeEnginePlan(
@@ -854,6 +949,31 @@ def apply_3engine_migration(
     )
 
 
+def verify_backup_file(backup_path: Path, expected_state_hash: str) -> str:
+    """Verify backup JSON integrity, sidecar .sha256 match, and live DB state_hash alignment."""
+    if not backup_path.is_file():
+        raise MigrationError(f"백업 파일을 찾을 수 없습니다: {backup_path}")
+    actual_sha = sha256(backup_path.read_bytes()).hexdigest()
+    sidecar = backup_path.with_name(backup_path.name + ".sha256")
+    if sidecar.is_file():
+        recorded = sidecar.read_text(encoding="utf-8").strip().split()[0].lower()
+        if recorded != actual_sha.lower():
+            raise MigrationError(f"백업 SHA-256 불일치: sidecar={recorded} != actual={actual_sha}")
+    payload = json.loads(backup_path.read_text(encoding="utf-8"))
+    recomputed = compute_state_hash(
+        payload["nodes"],
+        payload["edges"],
+        **payload["unmarked_inventory"],
+    )
+    if payload.get("state_hash") != recomputed:
+        raise MigrationError("백업 파일 내부 state_hash 무결성 검증에 실패했습니다.")
+    if recomputed.lower() != expected_state_hash.lower():
+        raise MigrationError(
+            f"백업 state_hash({recomputed})가 현재 DB state_hash({expected_state_hash})와 일치하지 않습니다."
+        )
+    return actual_sha
+
+
 def save_backup(db_state: DatabaseState, out_path: Path) -> str:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -892,6 +1012,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", default=str(DEFAULT_SEED_PATH), help="목표 knowledge.seed.json 경로")
     parser.add_argument("--env-file", default="", help="접속 정보를 읽을 .env 경로(미지정 시 환경변수 -> APP_ROOT/.env)")
     parser.add_argument("--backup-out", default="", help="--inspect-db 시 읽기 전용 전체 JSON 백업 저장 경로")
+    parser.add_argument("--verify-backup", default="", help="--inspect-db/--apply 시 백업 파일 무결성 및 현재 DB 해시 일치 검증")
+    parser.add_argument("--preflight-explain", action="store_true", help="--inspect-db 시 읽기 전용 Cypher EXPLAIN 사전 점검 수행")
     parser.add_argument("--approve-3engine-write", action="store_true", help="--apply 시 실제 DB 쓰기 명시 승인")
     parser.add_argument("--approve-code-claim-label", action="store_true", help="코드 출처 claim:LUMI11-1 라벨 변경 명시 승인")
     parser.add_argument("--target-uri", default="", help="승인 대상 NEO4J_URI")
@@ -983,6 +1105,9 @@ def main(argv=None, *, connect=None, env_file=None) -> int:
             if args.backup_out:
                 digest = save_backup(db_state, Path(args.backup_out))
                 print(f"읽기 전용 백업 저장 완료: {args.backup_out} (SHA-256={digest})")
+            if args.verify_backup:
+                bsha = verify_backup_file(Path(args.verify_backup), db_state.state_hash)
+                print(f"백업 무결성 및 현재 DB state_hash 일치 확인: SHA-256={bsha}")
             plan = plan_3engine_migration(seed, seed_sha, db_state)
             inv = plan.unmarked_inventory
             print(f"현재 DB: 노드 {len(db_state.nodes)}개 · 관계 {len(db_state.edges)}개 · before_state_hash={plan.before_state_hash}")
@@ -1004,11 +1129,19 @@ def main(argv=None, *, connect=None, env_file=None) -> int:
                 for msg in plan.conflicts[:SHOWN_CONFLICTS]:
                     print(f"  - {msg}", file=sys.stderr)
                 return 1
+            if args.preflight_explain and not plan.already_migrated:
+                explained = preflight_3engine(driver, settings.database, plan)
+                print(f"Cypher EXPLAIN 사전 점검 통과: {explained}건 (읽기 전용)")
             if plan.already_migrated:
                 print("이미 3엔진·9유형 목표 상태와 일치합니다(쓰기 0건).")
             else:
                 print("충돌 0건: 승인 후 --apply 실행 가능 상태입니다.")
             return 0
+
+        if args.verify_backup:
+            before_now = read_database_state(driver, settings.database)
+            bsha = verify_backup_file(Path(args.verify_backup), before_now.state_hash)
+            print(f"이관 직전 백업 무결성 확인 완료: SHA-256={bsha}")
 
         approval = ThreeEngineApproval(
             approve_write=args.approve_3engine_write,
