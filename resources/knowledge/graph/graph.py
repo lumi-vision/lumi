@@ -396,10 +396,8 @@ JsonKnowledgeGraph = MemoryGraph  # 오프라인 검증 코드의 기존 이름.
 
 @lru_cache(maxsize=1)
 def _load() -> KnowledgeGraph:
-    seed = PROJECT_ROOT / "config/knowledge.seed.json"
-    if seed.is_file():
-        import json
-        return MemoryGraph(json.loads(seed.read_text("utf8")))
+    # 운영 런타임은 Neo4j를 단일 지식 원본으로 사용한다.
+    # config/knowledge.seed.json은 오프라인 이관·검증용 자료로만 유지하며 자동 로드하지 않는다.
     from .neo4j_backend import Neo4jKnowledgeGraph
     return Neo4jKnowledgeGraph()
 

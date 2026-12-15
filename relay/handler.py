@@ -5,8 +5,8 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives import hashes
-from prompts import (SCENE_SYSTEM_PROMPT, SUBTITLE_SYSTEM_PROMPT, CAPTION_PROMPT,
-                     SCENE_SCHEMA, SUBTITLE_SCHEMA, chat_request, CHAT_MAX_OUTPUT_TOKENS)
+from prompts import (SCENE_SYSTEM_PROMPT, OBSERVATION_SYSTEM_PROMPT, SUBTITLE_SYSTEM_PROMPT, CAPTION_PROMPT,
+                     SCENE_SCHEMA, OBSERVATION_SCHEMA, SUBTITLE_SCHEMA, chat_request, CHAT_MAX_OUTPUT_TOKENS)
 
 TABLE = os.environ['TABLE']
 PARAM = os.environ['PARAM']
@@ -85,6 +85,9 @@ def scope(payload):
     if op=='scene_description':
         required(1<=len(pics)<=3)
         prompt,schema=SCENE_SYSTEM_PROMPT,SCENE_SCHEMA
+    elif op=='pattern_observation':
+        required(1<=len(pics)<=3)
+        prompt,schema=OBSERVATION_SYSTEM_PROMPT,OBSERVATION_SCHEMA
     elif op=='skip_subtitle':
         required(not pics)
         prompt,schema=SUBTITLE_SYSTEM_PROMPT,SUBTITLE_SCHEMA

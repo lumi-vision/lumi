@@ -5,9 +5,15 @@
   넘기고, 원시 Cypher를 받는 입구는 없다.
 - LUMI 표시(kg: 'lumi')가 있는 노드·관계만 읽는다. 같은 인스턴스에 다른 노드·관계가 있어도 결과에 섞이지 않는다.
 - 조회 결과를 MemoryGraph로 조립한다. 관계는 동기화 때 넣은 순서(seq)로 정렬한다.
-- 접속 정보는 루트 .env에서만 읽는다: NEO4J_URI, NEO4J_USERNAME(또는 NEO4J_USER), NEO4J_PASSWORD,
-  NEO4J_DATABASE(없으면 neo4j). 비밀번호는 repr·로그·예외 메시지에 넣지 않는다.
+- 접속 정보 우선순위(env_file 미지정 시):
+  1) 프로세스/Docker 환경변수 (NEO4J_URI, NEO4J_USERNAME > NEO4J_USER, NEO4J_PASSWORD, NEO4J_DATABASE)
+  2) APP_ROOT/.env 파일 (shared.paths.APP_ROOT 기준 루트 .env)
+  env_file을 명시하면 테스트·이관 CLI 격리를 위해 지정 파일만 읽는다.
+  비밀번호는 repr·로그·예외 메시지에 넣지 않는다.
 - AuraDB Free는 3일 동안 쓰지 않으면 일시 정지된다. 연결할 수 없으면 콘솔에서 재개하라는 안내를 담은 KGBackendError다.
+- 애플리케이션은 default_access_mode="READ" 읽기 전용 세션과 고정 조회 Cypher만 사용하지만,
+  AuraDB Free 계정은 DB 수준 읽기 전용 계정이 아닌 관리자 자격 증명이므로 배포 환경에서는
+  서버 측(AWS Secrets Manager/SSM 등)에서만 관리한다.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ from dotenv import dotenv_values
 from knowledge.graph.graph import (
     BACKEND_ENV, KGBackendError, KGDataError, KGQueryError, KnowledgeGraph, MemoryGraph, source_node_ids,
 )
-from shared.config import PROJECT_ROOT
+from shared.paths import APP_ROOT
 
 log = logging.getLogger("lumi.kg")
 
@@ -81,18 +87,51 @@ class Neo4jSettings:
     password: str = field(repr=False)
 
 
+def _env_value(key: str, file_values: dict[str, str | None], *, use_process_env: bool) -> str:
+    if use_process_env:
+        raw = os.getenv(key)
+        if raw is not None and raw.strip():
+            return raw.strip()
+    return (file_values.get(key) or "").strip()
+
+
+def _env_secret(key: str, file_values: dict[str, str | None], *, use_process_env: bool) -> str:
+    if use_process_env:
+        raw = os.getenv(key)
+        if raw:
+            return raw
+    return file_values.get(key) or ""
+
+
+def _env_username(file_values: dict[str, str | None], *, use_process_env: bool) -> str:
+    if use_process_env:
+        for key in ("NEO4J_USERNAME", "NEO4J_USER"):
+            raw = os.getenv(key)
+            if raw is not None and raw.strip():
+                return raw.strip()
+    return (file_values.get("NEO4J_USERNAME") or file_values.get("NEO4J_USER") or "").strip()
+
+
 def neo4j_settings(env_file: Path | str | None = None) -> Neo4jSettings:
-    """루트 .env(테스트에서는 지정한 파일)에서만 접속 정보를 읽는다. 없는 항목은 이름만 알린다."""
-    path = Path(env_file) if env_file else Path(PROJECT_ROOT) / ENV_FILE
+    """Neo4j 접속 설정을 읽는다. 없는 항목은 이름만 알리고 값은 출력하지 않는다.
+
+    우선순위:
+    - env_file 명시 시: 해당 파일만 읽는다(테스트·이관 도구 격리).
+    - env_file 미지정 시: 1) 프로세스/Docker 환경변수(os.environ) → 2) APP_ROOT/.env.
+    """
+    use_process_env = env_file is None
+    path = Path(env_file) if env_file is not None else Path(APP_ROOT) / ENV_FILE
     values = dotenv_values(path) if path.is_file() else {}
-    uri = (values.get("NEO4J_URI") or "").strip()
-    user = (values.get("NEO4J_USERNAME") or values.get("NEO4J_USER") or "").strip()
-    password = values.get("NEO4J_PASSWORD") or ""
+    uri = _env_value("NEO4J_URI", values, use_process_env=use_process_env)
+    user = _env_username(values, use_process_env=use_process_env)
+    password = _env_secret("NEO4J_PASSWORD", values, use_process_env=use_process_env)
+    database = _env_value("NEO4J_DATABASE", values, use_process_env=use_process_env) or DEFAULT_DATABASE
     missing = [name for name, value in (("NEO4J_URI", uri), ("NEO4J_USERNAME(또는 NEO4J_USER)", user),
                                         ("NEO4J_PASSWORD", password)) if not value]
     if missing:
-        raise KGBackendError(f"루트 .env에 Neo4j 접속 정보가 없습니다: {', '.join(missing)}")
-    return Neo4jSettings(uri, user, (values.get("NEO4J_DATABASE") or "").strip() or DEFAULT_DATABASE, password)
+        source_label = str(path) if env_file is not None else "환경변수 또는 루트 .env"
+        raise KGBackendError(f"{source_label}에 Neo4j 접속 정보가 없습니다: {', '.join(missing)}")
+    return Neo4jSettings(uri, user, database, password)
 
 
 def open_driver(settings: Neo4jSettings):
@@ -195,7 +234,12 @@ class Neo4jKnowledgeGraph(KnowledgeGraph):
                     raise KGBackendError("Neo4j 드라이버를 초기화하지 못했습니다.") from exc
 
     def _read(self, statement: str, **parameters) -> tuple[dict, dict]:
-        if (os.getenv(BACKEND_ENV) or "neo4j").strip().lower() != "neo4j":
+        backend = os.getenv(BACKEND_ENV)
+        if backend is None or not backend.strip():
+            root_env = Path(APP_ROOT) / ENV_FILE
+            if root_env.is_file():
+                backend = dotenv_values(root_env).get(BACKEND_ENV)
+        if (backend or "neo4j").strip().lower() != "neo4j":
             raise KGBackendError(f"{BACKEND_ENV}의 구형 설정을 제거하거나 neo4j로 지정하세요.")
         self._connect()
         return subgraph(run_read(self._driver, self._database, statement, parameters))
