@@ -72,6 +72,13 @@ async def read_analysis_stderr(stream, on_progress):
     return b"".join(diagnostics)
 
 
+def job_timeout(model_id=None, analysis_mode="detect"):
+    # Long patterns may require seven complete encodes and full rechecks.
+    extended = model_id == "lumi-partial-1-1" and analysis_mode == "verify"
+    default_seconds = 4 * 3600 if extended else 30 * 60
+    return float(os.getenv("LUMI_JOB_TIMEOUT", str(default_seconds)))
+
+
 def runner_environment(model_id, progress):
     env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     env["LUMI_ANALYSIS_PROGRESS"] = "1" if progress is not None else "0"
@@ -108,6 +115,7 @@ async def run_runner(python, video_path, output_path, model_id, *, analysis_mode
 async def run_worker(python, video_path, output_path, model_id, analysis_mode,
                      hazard_types, progress, device):
     env = runner_environment(model_id, progress)
+    env["LUMI_JOB_TIMEOUT"] = str(job_timeout(model_id, analysis_mode))
     if device:
         env["LUMI_B2_DEVICE"] = device
     logger.info("LUMI engine %s (%s)", model_id, device or "cpu")

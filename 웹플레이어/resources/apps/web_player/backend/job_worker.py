@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 from datetime import datetime, timedelta
 from time import monotonic
 
@@ -15,6 +14,8 @@ from apps.web_player.backend.contracts import (
 )
 from apps.web_player.backend.db import now
 from apps.web_player.backend.pipeline_adapter import PipelineLink, correction_record
+
+from core.engine.run import job_timeout
 
 from .library import MediaLibrary
 
@@ -112,7 +113,8 @@ class JobWorker:
         out = self.library.data / "results" / job_id
         out.mkdir(exist_ok=True)
         try:
-            async with asyncio.timeout(float(os.getenv("LUMI_JOB_TIMEOUT", "1800"))):
+            timeout = job_timeout(job.get("model_id") if local_lumi else None, analysis_mode)
+            async with asyncio.timeout(timeout):
                 if job["kind"] == "analysis":
                     model = self.library.analysis_model(job["model_id"])
                     source = self.library.asset_path(
