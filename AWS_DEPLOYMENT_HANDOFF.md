@@ -3,7 +3,12 @@
 - **작성일:** 2026-12-15
 - **기준 브랜치:** `feat/v3-model-integration` (`lumi-lab-kim-gwanuk@f723815` 기반)
 - **대상:** AWS Lambda 중계 및 Sydney 원격 지식 서버(`op="knowledge"`) 운영·배포 담당자
-- **전제:** 실제 AWS 배포는 AuraDB 3엔진·9유형 이관 완료 확인 후 순서대로 진행한다.
+- **AuraDB 상태 (2026-12-15 실이관·검증 완료):**
+  - 실 AuraDB 3엔진·9유형 이관 완료: **400노드 · 717관계 · 18제약** (비표시/교차 `0/0/0`)
+  - 최종 `state_hash`: `b524db73cd32e8ca7fa72bb2d78c7ff489b79a1ea0a0ccd2147c5c1ca3e8f591`
+  - `KnowledgeSet.source_digest`: `6fb7454c4d6b39bdea39cece737bce74c83670bf3f72ab6609fec477791e64a8`
+  - 2회차 멱등성(쓰기 0건), 학술 문헌(34 Claim · 43 Passage · 9 Document · 6 RiskReason · 112 관계) 0건 변경, R1/R2/DL·O07/O08/O09·특징 기반 연구 근거 및 45청크 `evidence.sqlite3` 실조회 검증 완료.
+  - 이제 AWS 담당자가 아래 절차에 따라 Lambda 중계 및 원격 지식 서버를 배포할 수 있는 상태다.
 
 ---
 
@@ -70,8 +75,8 @@
 
 ## 4. 권장 배포 순서
 
-1. **선행 조건 확인 (Neo4j AuraDB):**
-   - AuraDB가 최신 3엔진·9유형 스키마(**400노드 · 717관계**, 목표 `state_hash` `b524db73cd32e8ca7fa72bb2d78c7ff489b79a1ea0a0ccd2147c5c1ca3e8f591`, `source_digest` `6fb7454c4d6b39bdea39cece737bce74c83670bf3f72ab6609fec477791e64a8`)로 이관 완료되었는지 확인한다.
+1. **선행 조건 확인 (Neo4j AuraDB — 2026-12-15 완료):**
+   - AuraDB가 최신 3엔진·9유형 스키마(**400노드 · 717관계**, 최종 `state_hash` `b524db73cd32e8ca7fa72bb2d78c7ff489b79a1ea0a0ccd2147c5c1ca3e8f591`, `source_digest` `6fb7454c4d6b39bdea39cece737bce74c83670bf3f72ab6609fec477791e64a8`)로 이관 및 2회차 쓰기 0건 검증을 마쳤다. 배포 전 AuraDB Free 인스턴스가 일시 정지 상태가 아닌지만 확인한다.
 2. **AWS 비밀 저장소 설정:**
    - SSM Parameter Store / Secrets Manager에 `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` 등록(로그·응답 출력 금지) 및 `LUMI_KG_BACKEND=json` 제거 확인.
 3. **AWS 원격 지식 서버 배포 (`op="knowledge"`):**
