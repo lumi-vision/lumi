@@ -1,0 +1,43 @@
+# CNN 확장 프로필(V3). 기본 설정(pipeline.yaml)에서 뺀 CNN 관련 설정이다.
+# 혼자 쓰지 않고 pipeline.yaml 위에 덮어써서 읽는다: load_config(profiles=[CNN_PROFILE_PATH]).
+# 덮어쓰기 규칙: 매핑은 키별로 합치고, 목록·값은 이 파일의 것으로 바꾼다. 이 파일 내용도 config_hash에 들어간다.
+# 대응 코드: core/explanation/detectors/cnn_adapter.py, cnn_worker.py, models_8class.py, tools/gradcam.py, gate.py의 CNN 트리거.
+
+detector_sources:
+  정적 공간 패턴: cnn          # CNN은 score_class 한 유형만 판정한다(나머지는 기본 설정의 vendor 그대로)
+
+cnn:
+  model: resnet18_trunc6      # 어댑터에서 모델 정의를 고르는 키
+  weights_env: LUMI_CNN_WEIGHTS
+  image_size: 384
+  letterbox_pad: 128
+  class_names: [안전, 휘도 플래시, 교집합, 빠른 장면 전환, 적색 플래시, 휘도 연장, 적색 연장, 정적 공간 패턴]
+  sample_fps: 5
+  threshold: 0.5
+  min_duration_ms: 500       # vendor 엔진의 정적 패턴 0.5초 지속 조건과 맞춤
+  merge_gap_ms: 300
+  segment_score: median      # median | p75 | mean
+  gradcam_layer: layer1      # 384 입력에서 64x96x96
+  score_class: 정적 공간 패턴  # argmax가 아니라 이 클래스의 softmax 확률을 점수로 사용
+
+evidence:
+  gradcam:
+    region_threshold: 0.5    # 히트맵 최댓값 대비 이 비율 이상인, 최댓값을 포함한 연결 영역을 bbox로 요약
+
+uncertainty_gate:
+  enabled: [SCORE_MARGIN, VLM_LOW_INFO, NEAR_CRITERIA]   # 목록은 덮어쓰므로 기본 설정의 트리거도 다시 적는다
+  SCORE_MARGIN:
+    margin: 0.1              # |score - threshold| <= margin
+  TEMPORAL_FLIP:
+    min_crossings: 2
+  EXPLANATION_MISMATCH:
+    min_bbox_overlap: 0.1
+  OOD:
+    percentile: 95
+
+agent:
+  priorities:                # 기본 설정의 VLM_LOW_INFO 순서에 CNN 사유 코드별 도구 순서를 더한다
+    SCORE_MARGIN: [measure_pattern, get_gradcam]
+    TEMPORAL_FLIP: [get_gradcam, median_composite]
+    EXPLANATION_MISMATCH: [measure_pattern, get_gradcam]
+    OOD: [median_composite, adjacent_scenes]

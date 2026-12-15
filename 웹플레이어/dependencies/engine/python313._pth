@@ -1,0 +1,7 @@
+.
+..\python313.zip
+pkgs
+library.zip
+..\..\resources
+..\..\models
+import site

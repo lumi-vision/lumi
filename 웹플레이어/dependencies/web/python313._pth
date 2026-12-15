@@ -1,0 +1,11 @@
+.
+..\python313.zip
+pkgs
+library.zip
+..\..\resources
+..\common
+pkgs\win32
+pkgs\win32\lib
+pkgs\Pythonwin
+pkgs\pywin32_system32
+import site
