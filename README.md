@@ -1,5 +1,7 @@
 # LUMI 웹플레이어
 
+**[LUMI.zip 다운로드](https://github.com/lumi-vision/lumi/releases/latest/download/LUMI.zip)** · Windows x64
+
 루미는 영상에서 점멸과 반복 무늬가 나타나는 구간을 찾습니다. 재생바에서 해당 구간을 확인하고, 원본과 보정본을 같은 시점에서 비교할 수 있습니다. 구간을 건너뛰면 장면 설명과 위험 유형을 자막으로 표시합니다.
 
 ## 분석 모델
