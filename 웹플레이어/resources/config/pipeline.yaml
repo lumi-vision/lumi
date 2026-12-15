@@ -1,0 +1,70 @@
+# 게이트형 파이프라인 설정(기본). 값은 시작 가설이며 Phase 7 캘리브레이션으로 조정한다.
+# 이 파일의 sha256이 캐시 키(config_hash)에 들어가므로, 값을 바꾸면 결과가 새로 계산된다.
+# CNN 관련 설정(cnn 탐지기, Grad-CAM, CNN 트리거 기준값, 그 보강 도구)은 여기에 없다.
+# CNN 확장(V3)은 pipeline.cnn.yaml 프로필을 이 파일 위에 덮어써서 켠다(core/explanation/config.py load_config).
+
+pipeline_version: gated-v1
+
+detector_sources:            # 유형별 판정 소스: vendor (CNN 확장 프로필에서만 cnn)
+  # LUMI (docs/spec 02 §3): 판정은 규칙 엔진만 한다. 8종 모두 vendor. 여기에 cnn이 없으면 CNN 워커는 실행되지 않는다.
+  휘도 플래시: vendor
+  교집합: vendor
+  빠른 장면 전환: vendor
+  적색 플래시: vendor
+  휘도 연장: vendor
+  적색 연장: vendor
+  정적 공간 패턴: vendor
+  동적 공간 패턴: vendor
+  공간 패턴: vendor  # 루미 DL 엔진 내부의 RegNet 판정
+
+evidence:
+  keyframes:
+    count: 3
+    sample_fps: 8
+    baseline_window_ms: 1000 # 구간 직전 평균 밝기 계산 범위
+    saturation_level: 0.95   # 픽셀 밝기(0~1) 기준 포화
+    max_saturated_ratio: 0.6 # 이보다 많이 포화된 프레임은 후보에서 제외
+  measurement:
+    sample_fps: 8            # 정적 패턴 측정(vendor 엔진 공간 측정)에 넣을 구간 프레임 간격
+  adjacent_scenes: 1         # 앞뒤 각각 몇 장면
+  transcript: false          # 선택(M9): 켜면 구간 대사를 faster-whisper로 추출(requirements-optional.txt, LUMI_STT_*)
+
+vlm:                         # 장면 설명(VLM)과 건너뛰기 자막 문장·질의응답 답변(LLM)이 같은 백엔드·모델을 쓴다
+  backend: openai            # openai (기본) | gemini | qwen_llama(로컬 Qwen VLM, LUMI_SCENE_*) | fake
+  openai_model: gpt-4.1-mini # .env의 LUMI_OPENAI_MODEL이 있으면 그 값을 쓴다. gemini 모델은 LUMI_GEMINI_MODEL
+  timeout_seconds: 60        # OpenAI 요청 하나의 응답 대기 한도. 넘으면 그 설명만 실패로 기록(재시도 없음)
+  image_detail: low          # OpenAI 이미지 입력 detail(low | high | auto). low가 이미지 토큰이 가장 적다
+  max_keyframes: 3
+  image_max_side: 448
+
+uncertainty_gate:
+  # LUMI (docs/spec 08 §1): 켜는 트리거는 VLM_LOW_INFO와 NEAR_CRITERIA다. 규칙 엔진 구간에는 점수가 없어
+  # CNN 트리거(SCORE_MARGIN·TEMPORAL_FLIP·EXPLANATION_MISMATCH·OOD)는 쓰지 않는다. 그 기준값은 pipeline.cnn.yaml에 있다.
+  enabled: [VLM_LOW_INFO, NEAR_CRITERIA]
+  VLM_LOW_INFO:
+    luma_saturated_ratio: 0.9   # 선택된 키프레임 평균 포화 비율
+    keywords: ["불분명", "확인하기 어려", "알 수 없", "unclear", "cannot determine"]
+  NEAR_CRITERIA:             # 판정한 엔진 버전의 측정값(구간 중앙값)이 같은 버전 기준값(detections.criteria) 근처인 구간
+    relative_margin: 0.1     # 기준값의 ±10% (가설). 정수 측정(명암 쌍)은 기준값 ~ 기준값 + 1
+    types: [정적 공간 패턴, 동적 공간 패턴]
+
+subtitles:
+  warning_max_chars: 30      # 기존 contracts.clean_description 규칙
+  scene_line_max_chars: 80
+  reason_line_max_chars: 60
+  banned_phrases: ["안전합니다", "볼 수 있어요", "괜찮아요"]
+  area_phrases:              # 정적 패턴 면적(%) → reason_line의 쉬운 말. 위에서부터 처음 맞는 것(면적 >= min_pct)을 쓴다.
+    - {min_pct: 70, text: "화면 대부분을 덮는"}
+    - {min_pct: 40, text: "화면 절반 가까이를 덮는"}
+    - {min_pct: 0, text: "화면 일부에 있는"}
+
+agent:                       # Phase 8: 게이트가 불확실로 표시한 구간만 보강한다. 판정·게이트 사유는 바꾸지 않는다.
+  enabled: false             # true면 파이프라인 작업 안에서 불확실 구간마다 자동 실행 (false여도 MCP 도구로 요청 가능)
+  max_tool_calls: 6          # 구간당 도구 호출 예산. 정보가 부족한 채로 넘으면 정보 부족 자막으로 마무리
+  adjacent_scenes: 2         # 에이전트가 볼 앞뒤 장면 수(각각). 파이프라인 기본(evidence.adjacent_scenes)보다 넓게
+  composite_frames: 15       # 시간 중앙값 합성에 쓸 구간 프레임 수(고르게)
+  clahe_clip_limit: 2.0      # 밝기 보정 프레임(CLAHE) 대비 제한
+  clahe_tiles: 8             # CLAHE 격자 수(가로·세로)
+  priorities:                # 사유 코드별로 시도할 도구 순서. 이미 있는 근거·해당 없는 도구는 예산을 쓰지 않고 건너뛴다
+    VLM_LOW_INFO: [corrected_frames, median_composite, adjacent_scenes, transcript]
+    NEAR_CRITERIA: [measure_pattern]   # 측정이 비어 있을 때만. 판정 쪽 경계라 "해결"이 없고, 자막이 기준에 가깝다고 밝힌다

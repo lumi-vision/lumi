@@ -1,0 +1,797 @@
+# 지식그래프 매핑 원본 (명세 13 §2·§5 K-2) — 사용자 검토 반영 (2026-12-09, 2차 반영 같은 날)
+#
+# 이 파일에는 사람이 정하는 연결만 적는다. 나머지는 scripts/knowledge/kg_build.py가 다른 원본에서 읽는다.
+#   위험 유형·정의             knowledge/sources/hazard_knowledge.json
+#   규칙·근거 카드             knowledge/sources/hazard_research.json (rules, sources)
+#   구절·문서                  knowledge/sources/pdf_evidence.json, 카드의 evidence(web_snapshot·code), 아래 documents(링크만)
+#   표시 유형                  config/hazard_display.json
+#   파라미터 값·엔진 유형 목록   엔진 버전별 config.py의 PSEConfig 기본값과 LABEL_* 상수
+#   시청 조건 값               엔진 버전별 config.py의 ViewingConfig 기본값과 _PROFILE_DEFAULTS
+#   코드 위치                  위 기본값의 줄 번호(이 저장소 사본 기준) → (:CodeSymbol)
+#   (config.py는 ast로 읽고 실행하지 않는다. 기본값은 상수와 사칙연산만 읽고, 그 밖의 식이면 빌드가 멈춘다)
+#
+# 숫자 값은 적지 않는다. "면적 > 40%" 같은 기준 문장은 조회할 때 파라미터 이름·op와 그 버전의 값을 합쳐 만든다.
+# 주석의 「…」는 hazard_research.json의 bounds·limit 문장이나 카드의 value·limit 문장으로, 판단 근거다.
+# 코드 위치는 엔진 폴더(models/R1/vdcoreps, DL은 models/DL/vdcoreps) 기준이다(12-11 P1에서 apps/web_player/colab에서 옮김).
+#
+# 표시
+#   claims / reference / contrast → 기준과 근거 카드의 연결. 역할은 아래 claim_roles
+#   added_from                    → bounds 문장에는 없지만 method·카드·코드에서 보충한 기준이다
+#   기준의 metrics                → 휘도·적색이 같은 파라미터를 쓸 때 이 기준이 측정값 비교에 쓰는 측정 열만 고른다
+#   규칙의 reference              → 규칙 단위 참고 근거(기준에는 잇지 않는다): 카드 id와 이유
+#   규칙의 summary·caveat        → 사용자에게 보이는 쉬운 말 설명과 한계(내부 변수·규칙 ID를 쓰지 않는다, K-4 보완)
+#   규칙의 added_sources          → hazard_research.json 규칙 출처에는 없지만 사용자 결정으로 잇는 카드와 이유
+#                                   (원본 JSON의 sources는 고치지 않는다)
+#   unlinked                      → 규칙 출처에 있지만 어느 기준·규칙에도 잇지 않는 카드와 그 이유(빌드는 목록으로만 알린다)
+#   R1~R11                        → 2026-12-09 검토 항목 번호. 결정 내용을 해당 줄 주석에 적었다
+# W79-1, W79-2: 2026-12-10 사용자 결정으로 제외를 풀고 O07 기준에 reference로 잇는다(아래 O07).
+
+schema_version: 1
+status: reviewed
+
+provenance:
+  standard_as_is: 문헌 기준의 값과 비교 방향을 그대로 쓴다(정수 개수의 "n 초과"를 "n+1 이상"으로 바꿔 쓰는 것처럼 뜻이 같은 표현 포함)
+  standard_interpreted: 문헌 기준에서 왔지만 단위 변환·프레임 보정·적용 범위 확대 등 LUMI의 해석이 들어갔다
+  lumi_design: 문헌에 해당 값이 없고 LUMI가 정했다
+
+claim_roles:   # (:Criterion)-[:SUPPORTED_BY {role}]->(:Claim). 기준 항목의 키 이름이 역할이다
+  claims: support      # 기준값이나 비교 방향을 뒷받침한다
+  reference: reference # 같은 주제의 참고 근거. 이 기준값의 근거로 쓰지 않는다
+  contrast: contrast   # 이 기준값이 문헌 기준과 다르다는 것을 보여 주는 대조 근거
+
+documents:   # pdf_evidence.json에 없는 문서(파일 없이 링크만, 본문을 저장하지 않음). (:Parameter)-[:SOURCED_FROM]->(:Document)
+  WCAG21-2018:
+    title: Web Content Accessibility Guidelines (WCAG) 2.1 · W3C Recommendation 05 June 2018
+    url: https://www.w3.org/TR/2018/REC-WCAG21-20180605/#dfn-general-flash-and-red-flash-thresholds
+    section: 용어 정의 general flash and red flash thresholds
+    source_type: web_link
+    checked: "2026-12-09"
+    # C02 = WCAG 2.0/2.1 구정의의 포화 적색 조건(사용자 확인 2026-12-09). 2018년판 2.1의 이 정의 주석에 있다.
+    # 현행 2.1 개정판(https://www.w3.org/TR/WCAG21/, 2025-05-06)은 2.2와 같은 새 정의(Δu′v′)로 바뀌어서 2018년판 고정 주소를 건다.
+
+ops:   # 측정값이 위험 쪽으로 판정되는 조건(코드 기준). between은 한 기준에 ">="(하한)와 "<="(상한)를 함께 두고 combine: all
+  ">": 측정값 > 기준값
+  ">=": 측정값 ≥ 기준값
+  "<": 측정값 < 기준값
+  "<=": 측정값 ≤ 기준값
+  within: 기준값 길이의 시간 창 안에서 센다(측정값과 비교하지 않고 창 길이로 쓴다)
+
+engines:
+  lumi-1.0:
+    model_id: lumi-partial-b2
+    label: 루미 R1
+    config: models/R1/vdcoreps/config.py      # 명세 02 §2: rockrovks Partial/B2 vdcoreps
+    repository: lumi-vision/lumi-lab-rockrovks
+    commit: 8f70d413b7cece00bf310158c836dff6dc46359f
+    path: Partial/B2/vdcoreps
+    aliases: [lumi-lab-rockrovks/vdcorefs]   # 루트 A1 내장 엔진의 모델 이름(lumi_pipeline vendor_adapter). 커밋이 같을 때만 이 버전
+    same_config: vendor/lumi/vdcorefs/config.py              # 루트 A1 사본(같은 커밋). 유형·PSEConfig·ViewingConfig 값이 같은지 빌드가 확인
+  lumi-r2:
+    model_id: lumi-stft-1-1
+    label: 루미 R2
+    config: models/R2/vdcoreps/config.py
+    repository: lumi-vision/lumi
+    commit: 260f170d66b916633f1df1e352bdd1b66d8964f6
+    # ↑ R1: 지금 사본의 커밋. LUMI11-1 카드의 d7b1e87과 config.py·spatial_stft.py가 같다
+    path: 웹플레이어/colab/lumi11/vdcoreps
+    changed_from: lumi-1.0                                   # CHANGED_FROM {diff}: 두 버전의 PSEConfig·유형·시청 조건을 비교해 만든다
+  lumi-1.1:
+    model_id: lumi-partial-1-1
+    label: 루미 DL
+    config: models/DL/vdcoreps/config.py
+    repository: lumi-vision/lumi
+    commit: 260f170d66b916633f1df1e352bdd1b66d8964f6
+    # 시간 규칙의 기반 커밋. 공간 패턴은 로컬 패키지의 RegNet 가중치 f690853f6ac0을 사용한다.
+    path: models/DL
+    changed_from: lumi-1.0                                   # CHANGED_FROM {diff}: 두 버전의 PSEConfig·유형·시청 조건을 비교해 만든다
+
+hazard_types:
+  # 엔진 버전별 유형 목록은 engines.*.config의 LABEL_* 문자열 상수에서 읽는다(코드에 목록을 두지 않는다).
+  # (:EngineVersion)-[:CHECKS]->(:HazardType). 유형 노드 id·정의는 node_source에서 찾고, 없으면 빌드 실패.
+  label_prefix: LABEL_
+  exclude: [LABEL_SAFE]          # 엔진의 '안전'은 위험 유형이 아니다
+  node_source: knowledge/sources/hazard_knowledge.json
+
+display:
+  # (:HazardType)-[:SHOWN_AS {engine, detail}]->(:DisplayType). 표시 정책은 이 파일 하나에서 읽는다(복사하지 않음).
+  # 현재: 정적·동적 공간 패턴 → 공간 패턴, 교집합 → 휘도 플래시 + 빠른 장면 전환. 연장 유형은 미정이라 넣지 않는다.
+  source: config/hazard_display.json
+
+assumptions:   # (:Parameter)-[:ASSUMES]->(:Assumption). 엔진 버전별 노드이고 값은 그 버전 ViewingConfig 기본값이다
+  display_peak_luminance:
+    text: 화면 최대 휘도 가정. 입력 픽셀값을 cd/m²로 바꿀 때 쓰므로 cd/m² 기준값의 실제 의미가 이 가정에 달려 있다.
+    viewing_fields: [l_max_cd_m2]
+    # ITU-1 limit 「입력 픽셀값과 실제 표시 휘도는 다르다」
+  viewing_geometry:
+    text: 화면 크기와 시청 거리 가정. 시야각당 주기(cpd)를 계산할 때 쓴다. 시청 거리 기본값이 없는 프로필(tv)은 화면 높이의 3배로 본다.
+    viewing_fields: [profile, diagonal_inch, viewing_distance_cm]
+    profile_defaults:   # 값이 없으면(None) _PROFILE_DEFAULTS[profile]의 같은 순서 값을 쓴다(config.py ViewingConfig.resolve_geometry)
+      by: profile
+      fields: [diagonal_inch, viewing_distance_cm]
+
+metrics:   # (:Parameter)-[:CHECKED_BY]->(:Metric). 엔진 frame_metrics_df의 열 이름(명세 02 §4)
+  pattern_drift_hz: 무늬 위상 이동 속도(루미 R2만 기록)
+  lum_step_area: 프레임별 휘도 전이 면적 비율(휘도 플래시·장면 전환 상태 중 큰 값, temporal.py TemporalTransitionEngine.update)
+  red_step_area: 프레임별 적색 전이 면적 비율
+  lum_transitions_1s: 직전 1초 휘도 교대 전이 수
+  scene_transitions_1s: 직전 1초 장면 전환 교대 전이 수
+  red_transitions_1s: 직전 1초 적색 교대 전이 수
+  pattern_area: 무늬 면적 비율
+  pattern_pairs: 명암 쌍 수
+  pattern_cpd: 무늬 공간 주파수(cpd)
+  pattern_score: 프레임별 공간 패턴 분류 점수
+
+parameters:   # 답변에 쓰는 이름(label)·비교 방향(op)·단위·측정값·가정. 값은 버전별 PSEConfig 기본값에서 읽는다.
+  dynamic_pattern_area_min:
+    label: 움직이는 무늬 면적
+    op: '>'
+    unit: 화면 비율
+    metrics:
+    - pattern_area
+  dynamic_pattern_drift_hz_min:
+    label: 무늬 위상 이동 속도
+    op: '>='
+    unit: Hz
+    metrics:
+    - pattern_drift_hz
+  dynamic_pattern_orient_dps_min:
+    label: 무늬 방향 회전 속도
+    op: '>='
+    unit: °/s
+  dynamic_pattern_lum_diff_min_cd_m2:
+    label: 무늬 안 휘도 차 중앙값
+    op: '>='
+    unit: cd/m²
+    assumes:
+    - display_peak_luminance
+  dynamic_pattern_mask_iou_max:
+    label: 무늬 영역 겹침(IoU)
+    op: <
+    unit: IoU
+  # 주석은 op를 확인한 코드
+  delta_lum_min_cd_m2:
+    label: 휘도 변화량(ΔL)
+    op: ">="          # metrics.py PixelDiagnosticTracker.update `dl.abs() >= …`, spatial.py _best_open_run_from_extrema `dl >= …`
+    unit: cd/m²
+    assumes: [display_peak_luminance]
+  dark_lum_limit_cd_m2:
+    label: 어두운 쪽 휘도
+    op: "<"           # metrics.py PixelDiagnosticTracker.update `l_low < …`
+    unit: cd/m²
+    assumes: [display_peak_luminance]
+  bright_michelson_min:
+    label: 밝은 화면의 마이컬슨 대비
+    op: ">"           # metrics.py PixelDiagnosticTracker.update `dl / (l_high + l_low) > …`
+    unit: 마이컬슨 대비
+  sat_red_ratio_min:
+    label: 빨강 비율 R/(R+G+B)
+    op: ">="          # photometry.py PhotometricConverter.convert_bgr `(r_lin / rgb_sum) >= …`
+    unit: 선형 RGB 비율
+  sat_red_excess_min:
+    label: 빨강 초과량 R−G−B
+    op: ">="          # photometry.py PhotometricConverter.convert_bgr `(r_lin - g_lin - b_lin) >= …`
+    # ↑ R7: 구정의는 「> 20」(초과)인데 엔진은 이상(≥)이다. 모델팀 확인 사항으로 남김
+    unit: 선형 RGB 차
+    sources: [WCAG21-2018]   # 구정의 「(R−G−B)×320 > 20」의 20/320. 선형값은 #470000과 맞는다(JOR-5 해석과 같음)
+  delta_uv_min:
+    label: 색도 변화 Δu′v′
+    op: ">"           # temporal.py TemporalTransitionEngine._best_red_refs_after `delta_uv > …`
+    unit: u′v′ 거리
+  pattern_score_min:
+    label: 공간 패턴 분류 점수
+    op: ">="
+    unit: 점수
+    metrics: [pattern_score]
+  flash_area_min:
+    label: 같은 방향으로 바뀐 면적
+    op: ">"           # temporal.py _AlternatingChannelState(inclusive=False) `area > …`
+    unit: 화면 비율
+    metrics: [lum_step_area, red_step_area]
+  scene_area_min:
+    label: 함께 바뀐 화면 면적
+    op: ">="          # temporal.py _AlternatingChannelState(inclusive=True) `area >= …`
+    unit: 화면 비율
+    metrics: [lum_step_area]
+  flash_min_transitions:
+    label: 1초 안의 교대 전이 수
+    op: ">="          # temporal.py build_flash_boolean_mask: 연속 전이 min개가 1초 창 안에 들어야 구간이 된다
+    unit: 교대 전이 수
+    metrics: [lum_transitions_1s, red_transitions_1s]
+  scene_min_transitions:
+    label: 1초 안의 장면 전환 교대 전이 수
+    op: ">="          # 같은 함수, spacing_stride=1
+    unit: 교대 전이 수
+    metrics: [scene_transitions_1s]
+  window_1s_ms:
+    label: 전이를 세는 시간 창
+    op: within        # build_flash_boolean_mask `(마지막 − 처음) > 창 → 제외`
+    unit: ms
+  max_transition_ms:
+    label: 한 전이로 보는 최대 시간
+    op: "<="          # temporal.py _best_lum_refs_after·_best_red_refs_after `0 < Δt <= …`
+    unit: ms
+  sync_window_ms:
+    label: 같은 전이로 합치는 시간 창
+    op: within        # temporal.py _AlternatingChannelState.step_masks: 창 안의 같은 방향 면적을 합친다
+    unit: ms
+  ultrafast_merge_ms:
+    label: 초고속 반복으로 묶는 같은 방향 간격
+    op: "<="          # temporal.py merge_ultrafast_transitions `t[i+2] − t[i] <= …`이면 한 번으로 묶음
+    unit: ms
+  safe_gap_default_ms:
+    label: 세는 같은 방향 시작 간격(25·50 fps 계열이 아닐 때)
+    op: "<"           # build_flash_boolean_mask: 간격 < 기준이어야 센다(기준 이상이면 예외). 25·50 fps 계열이 아닐 때
+    unit: ms
+  safe_gap_50hz_ms:
+    label: 세는 같은 방향 시작 간격(25·50 fps 계열)
+    op: "<"           # 같은 조건, 25·50 fps 계열(FPSWindowSpec.is_50hz_family)일 때
+    unit: ms
+  extended_band_min_transitions:
+    label: 직전 1초 교대 전이 수 하한
+    op: ">="          # temporal.py build_iris_extended_mask `counts_1s >= …`
+    unit: 직전 1초 교대 전이 수
+    metrics: [lum_transitions_1s, red_transitions_1s]
+  extended_band_max_transitions:
+    label: 직전 1초 교대 전이 수 상한
+    op: "<="          # 같은 함수 `counts_1s <= …`
+    unit: 직전 1초 교대 전이 수
+    metrics: [lum_transitions_1s, red_transitions_1s]
+  extended_window_sec:
+    label: 연장 판정 창 길이
+    op: within        # 같은 함수: 이 길이의 창에서 활성 프레임을 센다
+    unit: s
+  extended_active_sec:
+    label: 창 안에서 대역에 머문 시간
+    op: ">="          # 같은 함수 `active_cnt >= w_4s` (w_4s = round(값 × fps))
+    unit: s
+  pattern_area_min:
+    label: 무늬 면적
+    op: ">"           # metrics.py `pat_areas > …`, spatial.py `area <= … → 탈락`
+    unit: 화면 비율
+    metrics: [pattern_area]
+  pattern_min_pairs:
+    label: 명암 쌍 수
+    op: ">="          # metrics.py `pat_pairs >= …`, spatial.py `best_pairs < … → 탈락`
+    unit: 명암 쌍
+    metrics: [pattern_pairs]
+  pattern_cpd_min:
+    label: 공간 주파수 하한
+    op: ">="          # spatial.py _best_open_run_from_extrema `cpds >= …`
+    unit: cpd
+    metrics: [pattern_cpd]
+    assumes: [viewing_geometry]
+  pattern_cpd_max:
+    label: 공간 주파수 상한
+    op: "<="          # 같은 함수 `cpds <= …`
+    unit: cpd
+    metrics: [pattern_cpd]
+    assumes: [viewing_geometry]
+  pattern_hysteresis_cd_m2:
+    label: 줄 경계를 가르는 휘도 차(히스테리시스)
+    op: ">="          # spatial.py StaticPatternDetector `ptp < … → 건너뜀`, `sp_ptp >= …`
+    unit: cd/m²
+    assumes: [display_peak_luminance]
+  pattern_min_duration_sec:
+    label: 무늬 지속 시간
+    op: ">="          # spatial.py filter_static_pattern_runs: 연속 프레임 수 ≥ ceil(값 × fps)
+    unit: s
+  pattern_fft_energy_ratio_min:
+    label: 2D FFT 대역 에너지 비율
+    op: ">="          # spatial.py StaticPatternDetector._evaluate_2d_fft_fallback `bp_ratio < … → 탈락`
+    unit: 대역 에너지 비율
+not_criteria:   # 기준이 아닌 PSEConfig 필드. 그래프에는 Parameter로 넣되 기준에 연결하지 않는다(빌드가 목록으로 알림)
+  uv_denom_floor: 색도 계산에서 0으로 나누기를 막는 하한
+  d65_u_prime: D65 백색점 색도 상수
+  d65_v_prime: D65 백색점 색도 상수
+
+formulas:   # (:Criterion)-[:EXPRESSED_BY]->(:Formula). code는 엔진 폴더 기준(빌드가 기호가 있는지 확인)
+  pattern_split:
+    engines:
+    - lumi-r2
+    latex: I_{SP} \cup I_{DP} = \mathrm{duration}(I^{raw}_{SP} \cup I^{raw}_{DP})
+    text: 정적·동적 후보를 합쳐 지속 필터를 적용한 뒤 프레임마다 정적·동적 두 라벨로 나눈다
+    code:
+      file: pipeline.py
+      symbol: _split_static_dynamic_pattern_runs
+  michelson_contrast:
+    latex: 'C = \frac{L_{high} - L_{low}}{L_{high} + L_{low}}'
+    text: 밝은 상태와 어두운 상태의 휘도 차를 둘의 합으로 나눈 대비
+    code: {file: metrics.py, symbol: PixelDiagnosticTracker.update}
+  delta_uv:
+    latex: '\Delta u''v'' = \sqrt{(u''_1 - u''_2)^2 + (v''_1 - v''_2)^2}'
+    text: 두 상태 사이의 CIE 1976 UCS 색도 거리
+    code: {file: temporal.py, symbol: TemporalTransitionEngine._best_red_refs_after}
+  saturated_red:
+    latex: '\frac{R}{R + G + B}'
+    text: 선형 RGB에서 빨강이 차지하는 비율(포화 적색 판정)
+    code: {file: photometry.py, symbol: PhotometricConverter.convert_bgr}
+  red_excess:
+    latex: 'R - G - B'
+    text: 선형 RGB에서 빨강이 초록과 파랑의 합보다 큰 양(아주 어두운 적색을 포화 적색에서 빼는 하한)
+    code: {file: photometry.py, symbol: PhotometricConverter.convert_bgr}
+  lum_flash_label:
+    latex: 'I_{LF} = I^{raw}_{LF} \setminus I^{raw}_{ST}'
+    text: 원시 휘도 플래시에서 빠른 장면 전환과 겹친 프레임을 뺀다
+    code: {file: pipeline.py, symbol: _run_partial_analysis_stream}
+  intersection_label:
+    latex: 'I_{LF \cap ST} = I^{raw}_{LF} \cap I^{raw}_{ST}'
+    text: 원시 휘도 플래시와 원시 빠른 장면 전환이 겹친 프레임
+    code: {file: pipeline.py, symbol: _run_partial_analysis_stream}
+  scene_label:
+    latex: 'I_{ST} = I^{raw}_{ST} \setminus I^{raw}_{LF}'
+    text: 원시 빠른 장면 전환에서 휘도 플래시와 겹친 프레임을 뺀다
+    code: {file: pipeline.py, symbol: _run_partial_analysis_stream}
+  lum_extended_label:
+    latex: 'I_{LE} = I^{raw}_{LE} \setminus I^{raw}_{LF}'
+    text: 원시 휘도 연장에서 원시 휘도 플래시 프레임(교집합 포함)을 뺀다
+    code: {file: pipeline.py, symbol: _run_partial_analysis_stream}
+  red_extended_label:
+    latex: 'I_{RE} = I^{raw}_{RE} \setminus I_{RF}'
+    text: 원시 적색 연장에서 적색 플래시 프레임을 뺀다
+    code: {file: pipeline.py, symbol: _run_partial_analysis_stream}
+rules:
+  # ---------------------------------------------------------------------------------------------------------
+  O01:   # 휘도 플래시 · kind 혼합
+    summary: "화면 밝기가 기준 이상 오르거나 내린 영역을 같은 방향끼리 합쳐 면적을 재고, 밝아짐과 어두워짐이 1초 안에 여러 번 번갈아 일어나면 휘도 플래시로 봅니다. 같은 순간에 빠른 장면 전환도 일어난 프레임은 휘도 플래시에서 빼고 두 유형이 겹친 구간으로 따로 표시합니다."
+    caveat: "1초에 교대 전이 7개를 세는 방식과 겹친 프레임을 빼는 방식은 LUMI 구현에서 정한 것입니다. 화면 면적 80% 상한은 쓰지 않습니다."
+    # bounds 「|ΔL| ≥20 cd/m² 및 Llow <160 cd/m² 기본; 면적 >25%; 교대 전이 ≥7개/1 s; 같은 방향 시작 에지 간격 예외 적용.」
+    # limit  「7개 교대 전이와 집합 차감은 명세 구현 선택. 면적 80% 상한을 사용하지 않는다.」
+    criteria:
+      - id: O01.amplitude
+        text: 유효한 휘도 전이의 진폭 조건
+        parameters:
+          delta_lum_min_cd_m2: standard_as_is      # ITU-1 value 「ΔL ≥ 20 cd/m²」
+          dark_lum_limit_cd_m2: standard_as_is     # ITU-1 value 「Llow < 160 cd/m²」
+          bright_michelson_min: standard_interpreted
+          # ↑ bounds의 「기본」 반대쪽 분기(보충). ITU-1 value 「HDR Llow ≥ 160: C > 1/17」,
+          #   limit 「고휘도 대비 분기는 원문에서 HDR에 해당한다」 → SDR로 가정한 화면에도 적용
+        claims: [ITU-1]
+        formulas: [michelson_contrast]
+      - id: O01.area
+        text: 같은 방향으로 함께 변한 면적
+        parameters:
+          flash_area_min: standard_as_is           # ITU-2 value 「>25% 표시 화면」. rule limit 「면적 80% 상한을 사용하지 않는다」
+        metrics: [lum_step_area]                   # 적색 플래시(O04.area)와 같은 파라미터라 측정 열을 고른다
+        claims: [ITU-2]
+      - id: O01.count
+        text: 1초 안의 교대 전이 수
+        metrics: [lum_transitions_1s]
+        parameters:
+          flash_min_transitions: standard_interpreted
+          # ↑ ITU-2 value 「>3 flashes/1 s」를 교대 전이 수로 환산(config 주석 「> 3 flashes/s -> >= 7 opposing transitions/1s」).
+          #   ITU-2 limit 「7개 교대 전이 창은 LUMI의 이산 검출 방식」, rule limit 「7개 교대 전이 … 명세 구현 선택」
+          window_1s_ms: standard_as_is             # 「1 s」 창. 경계의 작은 여유는 부동소수 비교 처리
+        claims: [ITU-2]
+      - id: O01.safe_gap
+        text: 같은 방향 시작 에지 간격 예외(간격이 기준 이상이면 세지 않음)
+        parameters:
+          safe_gap_default_ms: standard_interpreted  # ITU-3 value 「60 Hz 환경 ≥334 ms」
+          safe_gap_50hz_ms: standard_interpreted     # ITU-3 value 「50 Hz 환경 ≥360 ms」
+          # ITU-3 limit 「25/50 fps 분기와 333.3/359.9 ms 근사값은 LUMI 명세의 프레임 경계 처리다」
+        claims: [ITU-3]
+      - id: O01.transition_duration
+        text: 여러 프레임에 걸친 변화를 한 전이로 보는 최대 시간
+        added_from: JOR-1 카드, method 「유효 상승·하강 마스크」
+        parameters:
+          max_transition_ms: standard_interpreted  # JOR-1 value 「66 ms」, limit 「Stage 3의 66.8 ms는 별도 프레임 보정값이다」
+        claims: [JOR-1]
+      - id: O01.sync_window
+        text: 같은 전이로 보고 면적을 합치는 시간 창
+        added_from: JOR-2 카드, method 「같은 방향 면적을 합산」
+        parameters:
+          sync_window_ms: standard_interpreted
+          # ↑ JOR-2 value 「20 ms」와 같은 값이지만 limit 「LUMI의 동일 방향 마스크 합집합 세부 구현과 동일하다고 가정하지 않는다」
+        claims: [JOR-2]
+      - id: O01.ultrafast_merge
+        text: 같은 방향 간격이 아주 짧은 초고속 반복을 한 번으로 묶음
+        added_from: JOR-3 카드
+        parameters:
+          ultrafast_merge_ms: standard_interpreted
+          # ↑ R4: 값과 비교 방향은 JOR-3 value 「≤15 ms」와 같다. 하지만 JOR-3 limit 「병합 시점 처리도 구현별 확인 필요」대로
+          #   언제·어떻게 묶는지(같은 방향 간격 기준, 묶음의 시작·끝 전이만 남김)는 LUMI의 해석이다
+        claims: [JOR-3]
+      - id: O01.exclude_scene
+        text: 빠른 장면 전환과 겹친 프레임은 휘도 플래시에서 빼고 교집합으로 둔다
+        provenance: lumi_design                    # rule limit 「집합 차감은 명세 구현 선택」
+        formulas: [lum_flash_label]
+
+  # ---------------------------------------------------------------------------------------------------------
+  O02:   # 교집합 · kind LUMI 자체 설계 · components [O01, O03] → (:Rule)-[:COMBINES]->(:Rule)
+    summary: "밝기 깜박임(휘도 플래시)과 빠른 장면 전환이 같은 순간(같은 프레임)에 겹친 구간입니다. 겹친 프레임은 휘도 플래시와 빠른 장면 전환 구간에서 각각 빼고 이 유형으로만 표시합니다."
+    caveat: "따로 정한 밝기 변화량·면적 값은 없고 두 유형의 기준을 그대로 씁니다. 휘도 플래시, 빠른 장면 전환, 두 유형이 겹친 구간 가운데 하나만 한 프레임에 붙고, 적색 플래시나 공간 패턴은 같은 순간에 따로 표시될 수 있습니다."
+    # bounds 「I_LF ∩ I_ST. 별도 진폭·면적 수치 없음.」
+    # limit  「휘도/장면 전환 세 라벨만 상호 배타적. 적색·패턴의 독립 출력은 가능.」
+    criteria:
+      - id: O02.overlap
+        text: 휘도 플래시 조건과 빠른 장면 전환 조건을 같은 프레임에서 함께 만족(겹친 프레임을 빼기 전)
+        provenance: lumi_design                    # kind 「LUMI 자체 설계」, sources 없음
+        formulas: [intersection_label]
+
+  # ---------------------------------------------------------------------------------------------------------
+  O03:   # 빠른 장면 전환 · kind 혼합
+    summary: "휘도 플래시와 같은 밝기 변화를 보되, 화면 대부분이 한꺼번에 바뀌는 큰 변화가 1초 안에 여러 번 번갈아 일어나면 빠른 장면 전환으로 봅니다. 휘도 플래시와 같은 순간에 겹친 프레임은 빼고 두 유형이 겹친 구간으로 따로 표시합니다."
+    caveat: "화면 면적 80%와 이웃한 전환 사이 간격 처리는 LUMI가 정한 설계입니다. ITU-R 권고는 장면 전환이 실제 깜박임을 만들 때 일반 플래시 기준을 적용합니다."
+    # bounds 「면적 ≥80%; 교대 전이 ≥4개/1 s; 인접 전이 간격에 안전 간격 적용. I_ST − I_LF.」
+    # limit  「80%와 인접 전이에 간격 적용은 LUMI 설계. ITU-R은 컷이 실제 점멸을 만들면 일반 플래시 제약을 적용한다.」
+    criteria:
+      - id: O03.amplitude
+        text: 유효한 휘도 전이의 진폭 조건(휘도 플래시와 같은 전이를 쓴다)
+        added_from: ITU-1 카드, method 「O01과 같은 휘도 전이를 이용」
+        parameters:
+          delta_lum_min_cd_m2: standard_as_is      # ITU-1 value 「ΔL ≥ 20 cd/m²」
+          dark_lum_limit_cd_m2: standard_as_is     # ITU-1 value 「Llow < 160 cd/m²」
+          bright_michelson_min: standard_interpreted  # O01.amplitude와 같은 근거(HDR 분기)
+        claims: [ITU-1]
+        formulas: [michelson_contrast]
+      - id: O03.area
+        text: 화면 대부분이 함께 바뀐 면적
+        parameters:
+          scene_area_min: lumi_design              # rule limit 「80% … LUMI 설계」
+        claims: []
+        contrast: [ITU-7, JOR-4]
+        # ↑ R5: 80%가 문헌 기준이 아니라는 대조 근거. ITU-7 「컷이 실제 점멸을 만들면 일반 플래시 제약」,
+        #   JOR-4는 NHK/JBA 비교(면적 80%를 쓰지 않음)
+      - id: O03.count
+        text: 1초 안의 장면 전환 교대 전이 수
+        parameters:
+          scene_min_transitions: standard_as_is
+          # ↑ JOR-4 value 「>3 transitions/1 s (고대비 항목)」. 정수라 "3 초과"와 "4 이상"이 같다(config 주석 「> 3 cuts/s -> >= 4」)
+          window_1s_ms: standard_as_is
+        claims: [JOR-4]
+      - id: O03.safe_gap
+        text: 인접 전이 간격 예외(간격이 기준 이상이면 세지 않음)
+        parameters:
+          safe_gap_default_ms: lumi_design         # rule limit 「인접 전이에 간격 적용은 LUMI 설계」
+          safe_gap_50hz_ms: lumi_design            # (값은 ITU-3과 같지만 ITU-3은 O03 출처가 아니다)
+        claims: []
+      - id: O03.exclude_flash
+        text: 휘도 플래시와 겹친 프레임은 빠른 장면 전환에서 빼고 교집합으로 둔다
+        provenance: lumi_design                    # bounds 「I_ST − I_LF」
+        formulas: [scene_label]
+      # 아래 세 시간 기준은 코드에서 장면 전환에도 쓰인다(사용자 결정 2026-12-09). 휘도 플래시용 JOR 시간 규칙을
+      # 장면 전환에 확대 적용한 것이라 standard_interpreted이고, JOR 카드는 값의 근거가 아니라 참고로 잇는다.
+      - id: O03.transition_duration
+        text: 여러 프레임에 걸친 변화를 한 전이로 보는 최대 시간(휘도 플래시와 같은 전이 탐색)
+        added_from: 코드 temporal.py TemporalTransitionEngine.update(장면 전환 상태도 _best_lum_refs_after로 전이를 찾는다)
+        parameters:
+          max_transition_ms: standard_interpreted  # JOR-1 value 「66 ms」(휘도 플래시 작업값)를 장면 전환에 적용
+        claims: []
+        reference: [JOR-1]
+      - id: O03.sync_window
+        text: 같은 전이로 보고 면적을 합치는 시간 창
+        added_from: 코드 temporal.py TemporalTransitionEngine.__init__(scene_cut_state의 sync_window_ms)
+        parameters:
+          sync_window_ms: standard_interpreted     # JOR-2 value 「20 ms」(가까운 점멸 영역의 동시성)를 장면 전환에 적용
+        claims: []
+        reference: [JOR-2]
+      - id: O03.ultrafast_merge
+        text: 초고속 반복을 한 번으로 묶음
+        added_from: 코드 pipeline.py _run_partial_analysis_stream(장면 전환 전이에도 merge_ultrafast_transitions)
+        parameters:
+          ultrafast_merge_ms: standard_interpreted  # JOR-3 value 「≤15 ms」(초고속 플래시)를 장면 전환에 적용. R4와 같은 이유도 있다
+        claims: []
+        reference: [JOR-3]
+    reference:
+      FLA-2: R6 — 방송 영상의 장면 전환 경보 빈도 자료라 규칙의 배경 근거다(limit 「실제 환자 발작률·LUMI 오탐률과 다르다」)
+    added_sources:
+      JOR-1: 휘도 플래시용 JOR 시간 규칙을 장면 전환에 확대 적용한 근거(사용자 결정 2026-12-09)
+      JOR-2: 휘도 플래시용 JOR 시간 규칙을 장면 전환에 확대 적용한 근거(사용자 결정 2026-12-09)
+      JOR-3: 휘도 플래시용 JOR 시간 규칙을 장면 전환에 확대 적용한 근거(사용자 결정 2026-12-09)
+
+  # ---------------------------------------------------------------------------------------------------------
+  O04:   # 적색 플래시 · kind 혼합
+    summary: "앞 프레임과 지금 프레임 사이에 픽셀마다 색이 얼마나 움직였는지 계산합니다. 한쪽이 진한(포화된) 빨강이고 색 변화가 큰 픽셀을 빨강으로 들어감과 빠져나옴으로 나눠, 그 면적과 1초 안의 교대 횟수를 봅니다."
+    caveat: "색 변화 크기와 화면 비율은 WCAG 작업 정의를 따르고, 어두운 빨강과 아주 어두운 부분의 처리, 전이를 세는 방식은 LUMI 명세입니다."
+    # bounds 「Δu′v′ >0.2; 면적 >25%; 교대 ≥7개/1 s; 시작 에지 간격 예외. 포화 적색 하한은 C02.」
+    #   C02 = WCAG 2.0/2.1 구정의(사용자 확인 2026-12-09). hazard_research.json의 "C02" 문구는 고치지 않는다.
+    # limit  「Δu′v′와 비율은 WCAG 작업 정의, 암적색·극암부 처리 및 전이 카운트는 LUMI 명세다.」
+    criteria:
+      - id: O04.chromaticity
+        text: 두 상태 사이의 색도 변화
+        parameters:
+          delta_uv_min: standard_as_is             # W3C-1 value 「Δu′v′ >0.2 (무차원)」, rule limit 「Δu′v′ … WCAG 작업 정의」
+        claims: [W3C-1]
+        formulas: [delta_uv]
+      - id: O04.saturated_red
+        text: 한쪽 상태가 포화 적색(빨강 비율과 어두운 적색 하한을 모두 넘음)
+        parameters:
+          sat_red_ratio_min: standard_interpreted
+          sat_red_excess_min: standard_interpreted
+          # ↑ R3·R7: C02(구정의)의 「R/(R+G+B) ≥ 0.8 그리고 (R−G−B)×320 > 20」을 선형 RGB로 구현했다.
+          #   2.2(W3C-1)에서 20 단위 하한이 빠진 폐기 정의이고, 엔진 비교는 표준(>)과 달리 ≥다(모델팀 확인 사항).
+          #   하한의 출처 문서는 parameters.sat_red_excess_min.sources(WCAG21-2018)
+        combine: all
+        claims: []
+        reference: [W3C-1]                         # 현행 정의(WCAG 2.2). W3C-1 limit 「LUMI의 암적색 하한 … 구분한다」
+        contrast: [JOR-5]                          # 구정의와 현행 정의 사이의 공백. JOR-5 limit 「… 자체 방어 로직이다」
+        formulas: [saturated_red, red_excess]
+      - id: O04.area
+        text: 같은 방향으로 함께 변한 적색 면적
+        parameters:
+          flash_area_min: standard_as_is           # ITU-2 value 「>25% 표시 화면」
+        metrics: [red_step_area]
+        claims: [ITU-2]
+      - id: O04.count
+        text: 1초 안의 적색 교대 전이 수
+        metrics: [red_transitions_1s]
+        parameters:
+          flash_min_transitions: standard_interpreted  # O01.count와 같은 환산. rule limit 「전이 카운트는 LUMI 명세다」
+          window_1s_ms: standard_as_is
+        claims: [ITU-2]
+      - id: O04.safe_gap
+        text: 같은 방향 시작 에지 간격 예외
+        parameters:
+          safe_gap_default_ms: standard_interpreted  # O01.safe_gap과 같은 근거(ITU-3)
+          safe_gap_50hz_ms: standard_interpreted
+        claims: [ITU-3]
+      - id: O04.transition_duration
+        text: 여러 프레임에 걸친 변화를 한 전이로 보는 최대 시간
+        added_from: JOR-1 카드(O04 sources에 있음)
+        parameters:
+          max_transition_ms: standard_interpreted  # JOR-1 limit 「Stage 3의 66.8 ms는 별도 프레임 보정값이다」
+        claims: [JOR-1]
+      - id: O04.sync_window
+        text: 같은 전이로 보고 면적을 합치는 시간 창
+        added_from: JOR-2 카드(O04 sources에 있음)
+        parameters:
+          sync_window_ms: standard_interpreted     # O01.sync_window와 같은 근거
+        claims: [JOR-2]
+      - id: O04.ultrafast_merge
+        text: 초고속 반복을 한 번으로 묶음
+        added_from: JOR-3 카드(O04 sources에 있음)
+        parameters:
+          ultrafast_merge_ms: standard_interpreted  # R4: O01.ultrafast_merge와 같은 근거(병합 시점 처리는 구현별)
+        claims: [JOR-3]
+
+  # ---------------------------------------------------------------------------------------------------------
+  O05:   # 휘도 연장 · kind 도구 참고·자체 구현
+    summary: "밝기의 오르내림이 직전 1초 동안 4~6번 일어나는 상태가 5초 가운데 4초 이상 이어지면 휘도 연장으로 봅니다. 휘도 플래시로 이미 표시된 프레임(두 유형이 겹친 구간 포함)은 뺍니다."
+    caveat: "길게 이어지는 반복을 따로 보기 위한 기준으로, 검사 도구(IRIS)의 참고값과 LUMI가 덧붙인 처리를 구분해야 합니다. 이 유형에는 시작 에지 간격 예외를 적용하지 않습니다."
+    # bounds 「후방 1초 4–6전이; 5.0 s 창에서 ≥4.0 s 상당 활성. I_LE − I_LF. 연장에는 334/360 ms 예외를 적용하지 않음.」
+    # limit  「I_LF는 휘도 플래시와 교집합을 모두 포함한다. IRIS 참고값과 LUMI 후처리를 구분.」
+    criteria:
+      - id: O05.amplitude
+        text: 유효한 휘도 전이의 진폭 조건(휘도 플래시와 같은 전이를 쓴다)
+        added_from: ITU-1 카드(O05 sources에 있음), method 「휘도 유효 교대 전이」
+        parameters:
+          delta_lum_min_cd_m2: standard_as_is
+          dark_lum_limit_cd_m2: standard_as_is
+          bright_michelson_min: standard_interpreted
+        claims: [ITU-1]
+        formulas: [michelson_contrast]
+      - id: O05.band
+        text: 직전 1초 교대 전이 수가 연장 대역 안
+        metrics: [lum_transitions_1s]
+        parameters:
+          extended_band_min_transitions: lumi_design
+          extended_band_max_transitions: lumi_design
+          # ↑ R2: EA IRIS 기본값을 가져왔지만 IRIS는 표준이 아니다(IRIS-1 limit 「표준·의학적 절단값이 아니다」)
+        combine: all                               # between(하한 이상, 상한 이하)
+        claims: [IRIS-1]                           # 값을 가져온 곳. IRIS-1 value 「MinTransitions=4, MaxTransitions=6」
+      - id: O05.window
+        text: 긴 창 안에서 연장 대역에 머문 시간
+        parameters:
+          extended_window_sec: lumi_design         # R2: O05.band와 같은 근거
+          extended_active_sec: lumi_design
+        claims: [IRIS-1]                           # IRIS-1 value 「ExtendedFailWindow=5 s, ExtendedFailSeconds=4 s」
+        reference: [ITU-5, JOR-6]
+        # ↑ R8: 장시간 반복의 누적 위험과 공개 기준 공백. ITU-5 limit 「4–6전이·5초 창·4초 활성 기준은 여기서 규정하지 않는다」
+      - id: O05.no_safe_gap
+        text: 연장 판정에는 시작 에지 간격 예외를 적용하지 않음
+        provenance: lumi_design                    # bounds 「연장에는 334/360 ms 예외를 적용하지 않음」, limit 「IRIS 참고값과 LUMI 후처리를 구분」
+      - id: O05.exclude_flash
+        text: 휘도 플래시(교집합 포함)와 겹친 프레임은 휘도 연장에서 뺀다
+        provenance: lumi_design                    # bounds 「I_LE − I_LF」, method 「(방식 A)」
+        formulas: [lum_extended_label]
+
+  # ---------------------------------------------------------------------------------------------------------
+  O06:   # 적색 연장 · kind 도구 참고·자체 구현
+    summary: "빨강으로 들어가고 빠져나오는 변화가 직전 1초 동안 4~6번 일어나는 상태가 5초 가운데 4초 이상 이어지면 적색 연장으로 봅니다. 적색 플래시로 이미 표시된 프레임만 뺍니다."
+    caveat: "밝기와 빨강은 서로 따로 판정합니다. 이 수치는 임상적으로 안전하다는 뜻이 아닙니다."
+    # bounds 「후방 1초 4–6전이; 5.0 s 창에서 ≥4.0 s 상당 활성. I_RE − I_RF. 일반 플래시 간격 예외 미적용.」
+    # limit  「휘도·적색 판정은 각자 독립. 임상 안전을 의미하는 수치가 아니다.」
+    criteria:
+      - id: O06.chromaticity
+        text: 두 상태 사이의 색도 변화(적색 플래시와 같은 전이를 쓴다)
+        added_from: W3C-1 카드(O06 sources에 있음), method 「적색 진입·이탈」
+        parameters:
+          delta_uv_min: standard_as_is             # O04.chromaticity와 같은 근거
+        claims: [W3C-1]
+        formulas: [delta_uv]
+      - id: O06.saturated_red
+        text: 한쪽 상태가 포화 적색(적색 플래시와 같은 판정)
+        added_from: W3C-1 카드(O06 sources에 있음), method 「적색 진입·이탈」
+        parameters:
+          sat_red_ratio_min: standard_interpreted  # R3·R7: O04.saturated_red와 같은 근거(C02 구정의)
+          sat_red_excess_min: standard_interpreted
+        combine: all
+        claims: []
+        reference: [W3C-1]
+        # JOR-5는 O06 출처가 아니어서 대조로 잇지 않는다
+        formulas: [saturated_red, red_excess]
+      - id: O06.band
+        text: 직전 1초 적색 교대 전이 수가 연장 대역 안
+        metrics: [red_transitions_1s]
+        parameters:
+          extended_band_min_transitions: lumi_design   # R2: O05.band와 같은 근거
+          extended_band_max_transitions: lumi_design
+        combine: all
+        claims: [IRIS-1]
+      - id: O06.window
+        text: 긴 창 안에서 연장 대역에 머문 시간
+        parameters:
+          extended_window_sec: lumi_design         # R2
+          extended_active_sec: lumi_design
+        claims: [IRIS-1]
+        reference: [ITU-5, JOR-6]                  # R8
+      - id: O06.no_safe_gap
+        text: 연장 판정에는 일반 플래시 간격 예외를 적용하지 않음
+        provenance: lumi_design                    # bounds 「일반 플래시 간격 예외 미적용」
+      - id: O06.exclude_flash
+        text: 적색 플래시와 겹친 프레임은 적색 연장에서 뺀다
+        provenance: lumi_design                    # bounds 「I_RE − I_RF」, method 「(방식 A)」
+        formulas: [red_extended_label]
+
+  # ---------------------------------------------------------------------------------------------------------
+  O07:   # 정적 공간 패턴 · kind 혼합
+    summary: "명암 대비가 뚜렷한 영역의 면적을 고르고, 직선·동심원·방사형 줄무늬 검사와 주파수 분석(보조 경로)으로 무늬가 반복되는지 봅니다. 그런 무늬가 일정 시간 이상 이어지면 정지한 공간 패턴으로 봅니다."
+    caveat: "면적, 명암 쌍 수, 밝기 대비는 ITU 정지 패턴 조항을 따르고, 공간 주파수 대역과 검출 경로, 지속 시간 경계는 LUMI가 적용한 값입니다. 루미 R1은 무늬가 일정 시간 이어지는지만 보고 움직이는지는 따로 확인하지 않아서, 움직이는 무늬도 이 유형으로 잡힐 수 있습니다. 루미 R2은 움직임을 따로 확인해 움직이는 무늬를 동적 공간 패턴으로 나눕니다."
+    # bounds 「면적 >40%; ≥6 명암 쌍; 1–10 cpd; 반전 히스테리시스 20 cd/m²; 지속 ≥0.5 s. ITU 대비 분기 적용.」
+    # limit  「면적·쌍수·휘도 대비는 ITU 정지 패턴 조항, cpd 대역·검출 경로·지속 경계는 LUMI 적용값이다.
+    #         프레임 지속만으로 정지 여부가 보장되지는 않는다.」
+    # W79-1, W79-2: 12-10 사용자 결정으로 제외 해제. 실험실 격자의 EEG 반응(PPR)이라 기준값의 근거가 아니라 reference다.
+    criteria:
+      - id: O07.area
+        text: 무늬가 차지하는 면적
+        parameters:
+          pattern_area_min: standard_as_is         # ITU-4 value 「정지 >40%」
+        claims: [ITU-4]
+        reference: [W79-2]
+        # ↑ 12-10: 격자의 각 크기(시야각)가 커질수록 반응 증가. limit 「>40%와 동일한 계측 단위가 아니다」
+      - id: O07.pairs
+        text: 밝고 어두운 줄의 쌍 수
+        parameters:
+          pattern_min_pairs: standard_as_is
+          # ↑ ITU-4 value 「>5쌍」. 정수라 "5 초과"와 "6 이상"이 같다(config 주석 「> 5 light-dark pairs -> >= 6 pairs」)
+        claims: [ITU-4]
+      - id: O07.contrast
+        text: 줄무늬의 휘도 대비(ITU 대비 분기)
+        parameters:
+          delta_lum_min_cd_m2: standard_as_is      # ITU-4 condition 「Guideline 1의 휘도 대비 적용」
+          dark_lum_limit_cd_m2: standard_as_is
+          bright_michelson_min: standard_interpreted  # O01.amplitude와 같은 근거(HDR 분기)
+        claims: [ITU-4]
+        reference: [W79-2]
+        # ↑ 12-10: 대비 약 0.2→0.4에서 반응 증가. limit 「20 cd/m²나 >40%와 동일한 계측 단위가 아니다」
+        formulas: [michelson_contrast]
+      - id: O07.hysteresis
+        text: 밝은 줄과 어두운 줄을 가르는 반전 히스테리시스
+        parameters:
+          pattern_hysteresis_cd_m2: standard_interpreted
+          # ↑ ITU-4 condition 「Guideline 1의 휘도 대비 적용」의 휘도 차를 줄무늬 극값을 고르는 히스테리시스로 쓴다
+        claims: [ITU-4]
+      - id: O07.cpd
+        text: 무늬의 공간 주파수 대역
+        parameters:
+          pattern_cpd_min: lumi_design             # rule limit 「cpd 대역 … LUMI 적용값」
+          pattern_cpd_max: lumi_design
+        combine: all                               # between(하한 이상, 상한 이하)
+        claims: []
+        reference: [HAR-2, F25-1, W79-1]
+        # ↑ R9: 민감 대역을 다룬 문헌이지만 두 카드 limit이 1–10 cpd의 근거로 쓰지 말라고 한다
+        #   12-10: W79-1(최적 1–4 cpd)도 같은 이유로 reference. limit 「전체 LUMI 대역 1–10 cpd … 직접 정하지 않는다」
+      - id: O07.duration
+        text: 무늬가 이어진 시간
+        parameters:
+          pattern_min_duration_sec: standard_interpreted
+          # ↑ W05-1 value 「>0.5 s 제안」, limit 「Stage 3는 필터에서 ≥0.5 s를 사용하며 경계가 다르다」, rule limit 「지속 경계는 LUMI 적용값」
+        claims: [W05-1]
+      - id: O07.fft_path
+        text: 2D FFT 보조 경로의 대역 에너지 비율
+        added_from: method 「2D FFT 보조 경로」, 코드 spatial.py _evaluate_2d_fft_fallback
+        parameters:
+          pattern_fft_energy_ratio_min: lumi_design  # rule limit 「검출 경로 … LUMI 적용값」
+        claims: []
+    reference:
+      W05-2: R10 — 다른 기준 체계 비교용. 저자 제안 패턴 규칙(limit 「현재 ITU-R 정적 >40% 및 >5쌍과 별도 규칙」)
+      F25-10: 12-11 사용자 결정 — 무늬 민감 환자가 시각 유발 발작의 특수한 하위 유형이라는 합의 설명. 참고 카드이고 기준값·위험 이유의 근거로 쓰지 않는다
+    added_sources:
+      F25-10: 정적 공간 패턴 참고 카드(사용자 검증 2026-12-11). 위험 이유 초안에서 확정했다
+
+  # ---------------------------------------------------------------------------------------------------------
+  O08:   # 동적 공간 패턴 · kind 혼합 · 루미 R2만(1.0 config에는 이 유형의 LABEL_과 dynamic_* 파라미터가 없다)
+    summary: "루미 R2에서만 검사합니다. 반복 무늬 후보를 찾은 뒤 직전 프레임과 비교해 무늬가 밀려가거나, 방향이 돌거나, 무늬 안 밝기가 달라지거나, 무늬 영역이 덜 겹치면 움직이는 무늬로 나눕니다. 정지한 무늬와 움직이는 무늬를 합쳐 일정 시간 이상 이어지면 둘로 나눠 표시합니다."
+    caveat: "면적 25% 초과와 명암 쌍 수는 ITU 동적 패턴 조항, 움직임 경계값과 정지·움직임 구분은 루미 R2 설계값입니다. ITU가 예외로 두는 한 방향으로 매끄럽게 흐르는 무늬를 따로 가르는 조건은 없습니다. 루미 R1은 이 유형을 검사하지 않습니다."
+    # bounds 「면적 >25%; ≥6 명암 쌍; 움직임: 드리프트 ≥0.5 Hz 또는 방향 회전 ≥15°/s 또는 휘도 차 중앙값 ≥8 cd/m²
+    #         또는 마스크 IoU <0.90; 정적·동적 합산 지속 ≥0.5 s.」
+    # limit  「면적 >25%와 쌍 수는 ITU 동적 패턴 조항, 움직임 경계값과 정적·동적 분리는 루미 R2 설계값이다.
+    #         움직임 판정 코드에는 ITU가 예외로 두는 '한 방향으로 매끄럽게 흐르는 패턴'을 따로 구분하는 조건이 없다.」
+    criteria:
+      - id: O08.area
+        text: 움직이는 무늬가 차지하는 면적
+        parameters:
+          dynamic_pattern_area_min: standard_as_is  # ITU-4 value 「방향 변화·진동·점멸·대비 반전 >25%」
+        claims: [ITU-4]
+      - id: O08.pairs
+        text: 밝고 어두운 줄의 쌍 수
+        parameters:
+          pattern_min_pairs: standard_as_is        # ITU-4 value 「>5쌍」
+        claims: [ITU-4]
+      - id: O08.motion
+        text: 직전 프레임과 비교한 무늬의 움직임(넷 중 하나라도 넘으면 움직임)
+        parameters:
+          dynamic_pattern_drift_hz_min: lumi_design      # rule limit 「움직임 경계값 … 루미 R2 설계값」
+          dynamic_pattern_orient_dps_min: lumi_design
+          dynamic_pattern_lum_diff_min_cd_m2: lumi_design
+          dynamic_pattern_mask_iou_max: lumi_design
+        combine: any
+        claims: [LUMI11-1]                         # LUMI11-1 limit 「LUMI 자체 구현값이며 실험으로 정한 경계가 아니다」
+        note: ITU가 예외로 두는 '한 방향으로 매끄럽게 흐르는 패턴'을 코드가 따로 구분하지 않는다(rule limit).
+      - id: O08.duration
+        text: 정적·동적 무늬를 합쳐 이어진 시간
+        parameters:
+          pattern_min_duration_sec: lumi_design
+          # ↑ R11: W05-1은 O08 출처가 아니고, rule limit 「정적·동적 분리는 루미 R2 설계값」
+        claims: []
+        formulas: [pattern_split]
+
+# 유형별 위험 이유(백로그 18, 2026-12-10). (:HazardType)-[:HAS_RISK_REASON]->(:RiskReason)-[:SUPPORTED_BY {role}]->(:Claim)
+# 사용자가 PDF 원문을 열어 확인한 카드만 넣는다.
+# 챗봇은 "왜 위험해?"를 이 이유로만 답하고, 유형에 이유가 없으면 "아직 등록된 근거가 없어요"라고 답한다(생성 모델을 쓰지 않음).
+# 형식(규칙 ID 아래 목록, 적은 순서대로 답에 나온다):
+#
+  O09:
+    summary: "루미 DL은 학습한 분류기로 각 프레임의 반복 무늬를 검사합니다. 점수가 기준에 이르면 그 프레임 전체가 감광 대상입니다."
+    caveat: "분류 기준은 모델에 저장된 값입니다. 논문은 반복 무늬에 관한 참고 자료입니다."
+    criteria:
+      - id: O09.score
+        text: 프레임별 공간 패턴 판정
+        parameters:
+          pattern_score_min: lumi_design
+        claims: []
+        reference: [ITU-4, W05-1, W05-2]
+
+# 유형별 위험 이유(백로그 18, 2026-12-10). (:HazardType)-[:HAS_RISK_REASON]->(:RiskReason)-[:SUPPORTED_BY {role}]->(:Claim)
+# 사용자가 PDF 원문을 열어 확인한 카드만 넣는다.
+# 챗봇은 "왜 위험해?"를 이 이유로만 답하고, 유형에 이유가 없으면 "아직 등록된 근거가 없어요"라고 답한다(생성 모델을 쓰지 않음).
+# 형식(규칙 ID 아래 목록, 적은 순서대로 답에 나온다):
+#   O07:
+#     - id: RR-O07-1                 # 'RR-규칙ID-번호'
+#       text: 한 줄 이유             # 답에 그대로 보이는 쉬운 말(내부 변수·규칙 ID 없이)
+#       support: [W79-3]             # 이유를 원문이 직접 말하는 카드(꼭 하나 이상)
+#       reference: []                # 같은 주제지만 간접적인 카드
+#       contrast: []                 # 이유와 다르거나 엇갈리는 원문
+#       caveat: [F05-1]              # 이유를 읽을 때 붙이는 해석 주의 카드
+#   카드는 hazard_research.json에 있어야 한다(규칙 출처에 없어도 된다).
+# 모든 유형에 공통인 이유는 common_risk_reasons에 'RR-COMMON-번호'로 적는다. 노드 하나를 모든 위험 유형에 잇고
+# 유형별 이유보다 먼저 답한다(12-11 사용자 결정: 유형마다 복사하지 않는다).
+# 공통 카드(F25-2, JOR-7, F05-2 등)는 아직 검증 전이라 비워 둔다.
+common_risk_reasons: []
+
+risk_reasons:
+  # 정적 공간 패턴: 2026-12-11 사용자가 W79·F25 원문으로 확인(초안의 ☑ 카드). 문장은 사용자가 정한 그대로다.
+  O07:
+    - id: RR-O07-1
+      text: 줄무늬는 시각피질의 많은 세포를 한꺼번에 자극하고, 자극받는 세포가 많을수록 발작성 뇌파 반응이 일어날 확률이 커진다는 연구 가설이 있어요.
+      support: [W79-3, W79-10]
+      caveat: [F05-1, F25-4]
+    - id: RR-O07-2
+      text: 사람 눈이 가장 예민하게 보는 줄 간격의 줄무늬가 발작성 뇌파 반응을 가장 잘 일으켰어요.
+      support: [W79-4]
+      reference: [HAR-2]
+      caveat: [F05-1]
+    - id: RR-O07-3
+      text: 밝고 어두운 줄의 대비가 클수록 반응이 늘었어요. 이 연구에서 밝기를 맞춘 빨강·초록 줄무늬는 반응을 일으키지 않았어요.
+      support: [W79-9, W79-5]
+      reference: [W79-2]
+      caveat: [W79-6, F05-1]
+    - id: RR-O07-4
+      text: 한 방향 줄무늬가 체크무늬나 겹친 줄무늬보다 반응을 더 잘 일으켰어요. 저자들은 여러 방향을 함께 자극하는 무늬가 덜 유발한다고 정리했어요.
+      support: [W79-7, W79-8, W79-11]
+    - id: RR-O07-5
+      text: 무늬가 시야에서 차지하는 면적이 클수록 반응 확률이 가파르게 커졌어요.
+      support: [W79-10]
+      reference: [W79-2, F25-5]
+    - id: RR-O07-6
+      text: 무늬 반응은 확률적이라 오래 보일수록 위험이 커진다고 봐요. 2005년 지침 검토 당시에는 이를 직접 다룬 정식 연구가 없었어요.
+      support: [W05-1]

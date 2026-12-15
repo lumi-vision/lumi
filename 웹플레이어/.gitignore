@@ -1,6 +1,11 @@
+/data/
+/runtime/
+/resources/relay.json
 .env
-.venv/
+.env.*
+!.env.example
 __pycache__/
-.pytest_cache/
-data/
+*.py[cod]
+*.sqlite*
+*.mp4
 *.log
