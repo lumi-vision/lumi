@@ -1,4 +1,4 @@
-"""지식그래프 조회 인터페이스와 메모리 그래프. 서버는 Neo4j, 중계 전용 플레이어는 번들 그래프를 사용한다.
+"""지식그래프 조회 인터페이스와 메모리 그래프. 서버는 Neo4j, DB 설정이 없는 데스크톱 플레이어는 번들 그래프를 사용한다.
 
 조회는 이 인터페이스의 고정 질의 3개와 엔진·유형 조회만 쓴다. 원시 Cypher·임의 질의는 받지 않는다.
 오프라인 빌드와 테스트는 이미 읽은 노드와 관계를 메모리 그래프로 전달할 수 있다.
@@ -396,11 +396,23 @@ def snapshot_path(root=PROJECT_ROOT) -> Path:
 JsonKnowledgeGraph = MemoryGraph  # 오프라인 검증 코드의 기존 이름. 파일 로더는 제공하지 않는다.
 
 
-@lru_cache(maxsize=1)
-def _load() -> KnowledgeGraph:
-    # 릴레이의 구간별 질의는 AWS에 맡긴다. DB 계정이 없는 배포본의
-    # 일반 질의와 영상 요약은 배포 시점의 그래프에서 조회한다.
-    if (PROJECT_ROOT / "relay.json").is_file() and not os.getenv("NEO4J_URI"):
+def _use_bundled_graph() -> bool:
+    """데스크톱과 중계 배포본은 별도 DB 설정이 없어도 동봉한 그래프를 읽는다."""
+    from shared.paths import APP_ROOT
+    if not ((APP_ROOT / "LUMI.exe").is_file() or (PROJECT_ROOT / "relay.json").is_file()):
+        return False
+
+    # 운영 연결을 지정한 경우에는 설정 누락이나 연결 실패를 감추지 않는다.
+    from dotenv import dotenv_values
+    path = APP_ROOT / ".env"
+    values = dotenv_values(path) if path.is_file() else {}
+    keys = (BACKEND_ENV, "NEO4J_URI", "NEO4J_USERNAME", "NEO4J_USER", "NEO4J_PASSWORD")
+    return not any((os.getenv(k) or "").strip() or (values.get(k) or "").strip() for k in keys)
+
+
+@lru_cache(maxsize=2)
+def _load(force_neo4j: bool = False) -> KnowledgeGraph:
+    if not force_neo4j and _use_bundled_graph():
         try:
             snapshot = json.loads((PROJECT_ROOT / "config" / "knowledge.seed.json").read_bytes())
             if not snapshot["nodes"] or not snapshot["edges"]:
@@ -419,7 +431,7 @@ def load_knowledge_graph(backend: str | None = None) -> KnowledgeGraph:
     """엔진 입력 검증은 지식 설정이나 접속을 요구하지 않는다."""
     if backend is not None and backend.strip().lower() != "neo4j":
         raise KGBackendError(f"{BACKEND_ENV}={backend} 설정은 지원하지 않습니다. neo4j를 사용하세요.")
-    return _load()
+    return _load(force_neo4j=backend is not None)
 
 
 load_knowledge_graph.cache_clear = _load.cache_clear   # 테스트에서 다시 읽게 할 때
