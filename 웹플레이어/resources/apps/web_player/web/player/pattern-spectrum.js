@@ -15,9 +15,26 @@ const reverse = Uint8Array.from(hann, (_, i) => {
   return v;
 });
 
+// Window coefficients do not depend on the tile or the frame.
+const energyWindow = Float64Array.from({ length }, (_, i) =>
+  (hann[Math.floor(i / size)] * hann[i % size]) ** 2);
+
 function transform(real, imag, start, step) {
   // The input is already in bit-reversed order along both axes.
-  for (let half = 1; half < size; half *= 2) {
+  // The first two stages only need additions and a quarter turn (-i).
+  // Keep the intermediate rounding of the Float32 working buffers.
+  for (let block = 0; block < size; block += 4) {
+    const a = start + block * step, b = a + step, c = b + step, d = c + step;
+    const ar = Math.fround(real[a] + real[b]), ai = Math.fround(imag[a] + imag[b]);
+    const br = Math.fround(real[a] - real[b]), bi = Math.fround(imag[a] - imag[b]);
+    const cr = Math.fround(real[c] + real[d]), ci = Math.fround(imag[c] + imag[d]);
+    const dr = Math.fround(real[c] - real[d]), di = Math.fround(imag[c] - imag[d]);
+    real[a] = ar + cr; imag[a] = ai + ci;
+    real[b] = br + di; imag[b] = bi - dr;
+    real[c] = ar - cr; imag[c] = ai - ci;
+    real[d] = br - di; imag[d] = bi + dr;
+  }
+  for (let half = 4; half < size; half *= 2) {
     const stride = size / (2 * half);
     for (let block = 0; block < size; block += half * 2) {
       for (let j = 0; j < half; j++) {
@@ -99,7 +116,7 @@ export class PatternSpectrum {
         const l = lum[offset + y * width + x];
         low = Math.min(low, l);
         high = Math.max(high, l);
-        sum += l * (hann[y] * hann[x]) ** 2;
+        sum += l * energyWindow[y * size + x];
       }
     }
     this.contrastOK = contrast(low, high);
@@ -115,19 +132,28 @@ export class PatternSpectrum {
       }
     }
     for (let i = 0; i < size; i++) transform(real, imag, i * size, 1);
-    for (let i = 0; i < size; i++) transform(real, imag, i, size);
+    // Real input has conjugate symmetry. Only nonnegative horizontal
+    // frequencies can be peaks, but both halves contribute to the energy.
+    for (let i = 0; i <= size / 2; i++) transform(real, imag, i, size);
 
     let peak = 0, index = 0, total = 0, band = 0, edge = 0;
-    for (let i = 1; i < length; i++) {
-      const e = power[i] = (real[i] ** 2 + imag[i] ** 2) / norm;
-      total += e;
-      if (frequency[i] >= 1 - this.tolerance && frequency[i] <= 10 + this.tolerance) band += e;
-      if (i % size > 16) continue;
-      if (inBand[i] && e > peak) {
-        peak = e;
-        index = i;
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      const mirror = ((size - y) % size) * size;
+      for (let x = y === 0 ? 1 : 0; x <= size / 2; x++) {
+        const i = row + x;
+        const e = power[i] = (real[i] ** 2 + imag[i] ** 2) / norm;
+        if (x && x !== size / 2) power[mirror + size - x] = e;
+        if (inBand[i] && e > peak) {
+          peak = e;
+          index = i;
+        }
+        if (this.coarse && frequency[i] >= 0.35 && frequency[i] < 1 - this.tolerance && e > power[edge]) edge = i;
       }
-      if (this.coarse && frequency[i] >= 0.35 && frequency[i] < 1 - this.tolerance && e > power[edge]) edge = i;
+    }
+    for (let i = 1; i < length; i++) {
+      total += power[i];
+      if (frequency[i] >= 1 - this.tolerance && frequency[i] <= 10 + this.tolerance) band += power[i];
     }
     // Wide spokes cannot displace a valid core peak.
     return this.score(index, total, band, false) || (edge ? this.score(edge, total, total, true) : null);

@@ -18,7 +18,7 @@ from typing import Sequence
 import numpy as np
 import torch
 
-from .config import FPSWindowSpec, PSEConfig, TransitionEvent
+from .config import FPSWindowSpec, TemporalConfig, TransitionEvent
 from .temporal import (
     TemporalTransitionEngine,
     _AlternatingChannelState,
@@ -169,7 +169,7 @@ class RedPixelReversalTracker:
         height: int,
         width: int,
         w_1s: int,
-        pse: PSEConfig,
+        pse: TemporalConfig,
         device: torch.device,
     ) -> None:
         self.w_1s = max(1, w_1s)
@@ -228,7 +228,7 @@ class RedPixelReversalTracker:
 class PartialTemporalTransitionEngine(TemporalTransitionEngine):
     """Extends `TemporalTransitionEngine` with exact committed-event pixel mask tracking."""
 
-    def __init__(self, fps_spec: FPSWindowSpec, pse: PSEConfig = PSEConfig()) -> None:
+    def __init__(self, fps_spec: FPSWindowSpec, pse: TemporalConfig = TemporalConfig()) -> None:
         super().__init__(fps_spec=fps_spec, pse=pse)
         self.lum_flash_state = _MaskTrackingChannelState(
             area_threshold=pse.flash_area_min,

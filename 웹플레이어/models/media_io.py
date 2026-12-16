@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 def probe_timeline(path, *, allow_short_lead=False, allow_vfr=False):
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
-        raise ValueError("B2 분석에는 FFmpeg와 ffprobe가 필요합니다.")
+        raise ValueError("영상 분석에는 FFmpeg와 ffprobe가 필요합니다.")
     process = subprocess.run(
         [
             ffprobe,
@@ -317,6 +317,6 @@ def candidate_encoder(audio_source, target, width, height, fps, ffmpeg, timing, 
 
                 yield write_frame
         except BrokenPipeError as exc:
-            raise EncoderError("B2 후보 영상을 인코딩하지 못했습니다.") from exc
+            raise EncoderError("보정 후보 영상을 인코딩하지 못했습니다.") from exc
         if encoder.wait():
-            raise EncoderError("B2 후보 영상을 인코딩하지 못했습니다.")
+            raise EncoderError("보정 후보 영상을 인코딩하지 못했습니다.")

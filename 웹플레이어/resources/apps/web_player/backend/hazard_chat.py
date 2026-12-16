@@ -17,7 +17,7 @@ Which result: the one the player shows (`analysis_job_id`, app.js `chosenJob`). 
 completed analysis by itself; it says which results exist and that 처리 내역 '보기' opens one. Every answer built on
 a result names it (`result.label`, e.g. "보정 검증 결과") next to the engine in the heading.
 
-The answer is always about this job's own engine (루미 R1, R2 or DL): a reply about another engine or another
+The answer is always about this job's own engine (rule-based or deep learning): a reply about another engine or another
 pipeline job is not shown. A position without a detected segment is never called safe. When the root MCP server is
 off or slow, only the chatbot says so (`mode: "error"`); playback, skipping and captions do not depend on it.
 """
@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from apps.web_player.backend.contracts import B2_ENGINE_NAMES, B2_HAZARD_TYPES, B2_MODELS, HAZARD_TYPES, PIPELINE_MODELS, DangerSegment
 from apps.web_player.backend.hazard_display import display_types, grouped_types, user_text
 from shared.korean import josa
+from core.engine.catalog import mentions_other_engine
 from apps.web_player.backend.pipeline_adapter import NoResponse, PipelineError, leaves, unreachable
 
 QUESTION_MAX = 600       # the root keeps the same limit
@@ -88,9 +89,15 @@ def named_types(question, model_id=None):
         members = [name for name in grouped_types(shown) if name in HAZARD_TYPES]
         if len(members) > 1 and compact(shown) in text and not any(name in named for name in members):
             named += members
+    if "휘도경계" in text:
+        named.append("휘도 연장")
+    if "적색경계" in text:
+        named.append("적색 연장")
     if "공간 패턴" in named:
         specific = [t for t in ("정적 공간 패턴", "동적 공간 패턴") if compact(t) in text]
-        if specific:
+        if model_id == "lumi-partial-1-1":
+            named = [t for t in named if t not in ("정적 공간 패턴", "동적 공간 패턴")]
+        elif specific:
             named.remove("공간 패턴")
         else:
             scoped = B2_HAZARD_TYPES.get(model_id, ())
@@ -122,7 +129,7 @@ def result_info(job):
     label = MODE_LABELS.get(mode, "분석 결과")
     types = job.get("hazard_types")
     if isinstance(types, list) and len(types) < len(B2_HAZARD_TYPES.get(job.get("model_id"), [])):
-        label += f"(선택한 {len(types)}개 유형)"
+        label += f"(선택한 {len(display_types(types, job.get('model_id')))}개 유형)"
     return {"job_id": job["id"], "analysis_mode": mode, "label": label}
 
 
@@ -133,7 +140,7 @@ def no_result_plan(body, available, experimental=False):
     if not body.video_id:
         notices = ["열린 영상이 없어요. 영상을 열고 분석 결과를 연 뒤 물어봐 주세요."]
     elif experimental:
-        notices = ["이 모델의 결과는 LUMI 판정이 아니라서 챗봇이 쓰지 않아요. 루미 R1, R2 또는 DL 결과를 열어 주세요."]
+        notices = ["이 모델의 결과는 LUMI 판정이 아니라서 챗봇이 쓰지 않아요. 규칙 기반 탐지 모델 또는 딥러닝 기반 탐지 모델의 결과를 열어 주세요."]
     elif available:
         shown = ", ".join(f"{engine} {result_info(job)['label']}(위험 구간 {len(saved_segments(job))}개)"
                           for job in available[:3])
@@ -195,7 +202,8 @@ def unchecked_notice(question, model_id):
 def type_counts(segments):
     counts = {}
     for segment in segments:
-        counts[segment.risk] = counts.get(segment.risk, 0) + 1
+        risk = user_text(segment.risk)
+        counts[risk] = counts.get(risk, 0) + 1
     return ", ".join(f"{risk} {count}개" for risk, count in counts.items())
 
 
@@ -205,9 +213,11 @@ def lumi_types(risks):
     return names or None
 
 
-def choose_segment(segments, question):
+def choose_segment(segments, question, model_id):
     """One segment for the root: the one whose type the question names, else the shortest (spec 03 §0)."""
-    named = set(named_types(question))
+    named = set(named_types(question, model_id))
+    if "공간 패턴" in named:
+        named.update(("정적 공간 패턴", "동적 공간 패턴"))
     preferred = [segment for segment in segments if segment.risk in named] or segments
     return min(preferred, key=lambda segment: (segment.end - segment.start, segment.start))
 
@@ -219,12 +229,22 @@ def plan_question(body, job, available=(), experimental=False):
     completed results of the model, named when the question is about the video but nothing is shown.
     """
     question = body.question
-    base = {"question": question, "previous_topic": body.previous_topic}
+    model_id = job["model_id"] if job else body.model_id
+    if model_id not in B2_ENGINE_NAMES or experimental:
+        return ChatPlan("no_result", {}, answer="어떤 분석 모델을 기준으로 설명할까요? 질문창에서 모델을 선택해 주세요.")
+    if (body.analysis_job_id and (not job or job["id"] != body.analysis_job_id)
+            or job and body.model_id != model_id):
+        return ChatPlan("no_result", {}, answer="현재 영상과 모델에 맞는 분석 결과를 다시 선택해 주세요.")
+    if mentions_other_engine(question, B2_ENGINE_NAMES[model_id]):
+        return ChatPlan("no_result", {}, model_id=model_id,
+                        answer=f"지금은 {engine_label(model_id)}의 기준만 설명할 수 있어요. 다른 모델의 기준은 해당 모델을 선택해 주세요.")
+    supported = B2_HAZARD_TYPES[model_id]
+    topic = body.previous_topic if body.previous_topic in supported else None
+    base = {"question": question, "previous_topic": topic, "model_id": model_id}
     if job is None:
         if body.at_seconds is not None or refers_to_video(question):
             return no_result_plan(body, available, experimental)
-        return ChatPlan("type", base, [])
-    model_id = job["model_id"]
+        return ChatPlan("type", base, model_id=model_id)
     engine = engine_label(model_id)
     notices = unchecked_notice(question, model_id)
     pipeline_job_id = pipeline_job(job)
@@ -233,17 +253,6 @@ def plan_question(body, job, available=(), experimental=False):
 
     if is_video_question(question) or body.at_seconds is None:
         if not refers_to_video(question):
-            if not re.search(r"(?i)1\.[01]|(?<![a-z0-9])(?:r[12]|dl)(?![a-z0-9])", question):
-                text = compact(question)
-                if ("공간패턴" in text or "줄무늬" in text or "공간무늬" in text) and not re.search(
-                    r"(정적|동적)(공간)?패턴", text
-                ):
-                    if model_id == "lumi-partial-1-1":
-                        base["hazard_types"] = ["공간 패턴"]
-                    elif model_id == "lumi-stft-1-1":
-                        base["hazard_types"] = ["정적 공간 패턴", "동적 공간 패턴"]
-                    elif model_id == "lumi-partial-b2":
-                        base["hazard_types"] = ["정적 공간 패턴"]
             return plan
         plan.result = result_info(job)
         if pipeline_job_id is not None:
@@ -277,7 +286,7 @@ def plan_question(body, job, available=(), experimental=False):
         return plan
     explained = [segment for segment in hits if segment.segment_id] if pipeline_job_id else []
     if explained:
-        chosen = choose_segment(explained, question)
+        chosen = choose_segment(explained, question, model_id)
         others = list(dict.fromkeys(segment.risk for segment in hits if segment.risk != chosen.risk))
         if others:
             notices.append(f"이 위치에는 {', '.join(others)} 구간도 겹쳐 있어요. {chosen.risk} 구간 기준으로 답했어요. "
@@ -321,7 +330,7 @@ def clean_items(values):
 def matches_plan(reply, plan):
     """The root's answer is about this job's own engine and pipeline job; anything else is not shown."""
     if plan.scope == "type":
-        return True
+        return reply.get("engine_name") == B2_ENGINE_NAMES[plan.model_id]
     info = reply.get("pipeline")
     expected = B2_ENGINE_NAMES.get(plan.model_id)
     if not isinstance(info, dict) or info.get("job_id") != plan.pipeline_job_id or info.get("scope") != plan.scope:
@@ -335,6 +344,35 @@ def matches_plan(reply, plan):
                                              for item in engines)
 
 
+def concise_answer(text, question):
+    """Keep the full record expandable. Never cut a condition, unit or evidence reference in half."""
+    criteria = bool(re.search(r"기준|조건|임계|문턱|수치", question))
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    rules = [line for line in lines if line.startswith("- ")]
+    if len(text) <= 600 and not (criteria and len(rules) > 3):
+        return text
+    note = "나머지 기준은 더 물어보시거나 전체 답변에서 확인해 주세요." if criteria else "전체 답변에서 자세한 내용을 확인해 주세요."
+    summary = []
+    if criteria and len(rules) >= 2 and any("구현 기준 (" in line for line in lines) and not any("초 · " in line or "검출 기록" in line for line in lines):
+        # Prefer the criterion heading and intact rules over introductory definitions.
+        title = next(line for line in lines if "구현 기준 (" in line)
+        group = [line for line in lines if line.startswith("- ") or "구현 기준 (" in line]
+        if group[0] == title and not any("안전" in line for line in lines):
+            lines = group
+    count = 0
+    for line in lines:
+        if line.startswith("- "):
+            if count >= 3:
+                break
+            count += 1
+        if len("\n".join([*summary, line, note])) > 600:
+            break
+        summary.append(line)
+    while summary and (summary[-1].endswith(("]", ":")) or " 구현 기준 (" in summary[-1] and " · " not in summary[-1]):
+        summary.pop()
+    return "\n".join([*summary, note])
+
+
 def chat_response(reply, plan):
     """Format the answer for the web player."""
     segment = plan.segment
@@ -343,8 +381,11 @@ def chat_response(reply, plan):
     unavailable = [{"item": user_text(item["item"], model_id), "reason": user_text(item["reason"], model_id)}
                    for item in clean_items(reply.get("unavailable"))]
     # Shown text uses the shown hazard names (교집합 -> 휘도 플래시 + 빠른 장면 전환); the segment id stays.
+    full = user_text(reply["text"].strip(), model_id)
+    short = concise_answer(full, plan.arguments.get("question", ""))
     return {
-        "text": user_text(reply["text"].strip(), model_id),
+        "text": short,
+        **({"full_text": full} if full != short else {}),
         "mode": reply.get("mode") if reply.get("mode") in MODES else "retrieved",
         "scope": plan.scope,
         "topic": text_value(reply.get("topic"), 80),
@@ -355,14 +396,14 @@ def chat_response(reply, plan):
         "notices": [user_text(notice, model_id) for notice in plan.notices],
         "sources": sources,
         "unavailable": unavailable,
-        "generation_error": text_value(reply.get("generation_error"), 300),
+        "generation_error": user_text(text_value(reply.get("generation_error"), 300), model_id),
         "agent_steps": [step for step in reply.get("agent_steps") or [] if isinstance(step, dict)][:MAX_ITEMS],
         "error": None,
     }
 
 
 def error_response(code, message, plan=None):
-    text = f"{message} {KEEP_WORKING}"
+    text = user_text(f"{message} {KEEP_WORKING}")
     return {"text": text, "mode": "error", "scope": plan.scope if plan else None, "topic": None,
             "engine": engine_label(plan.model_id) if plan else None,
             "result": plan.result if plan else None, "segment": None,
@@ -405,7 +446,7 @@ async def ask(client, plan, config_error=None):
         return error_response("server_error", "챗봇이 답하지 못했어요.", plan)
     if not isinstance(reply.get("text"), str) or not reply["text"].strip():
         return error_response("server_error", "챗봇의 응답 형식이 올바르지 않아요.", plan)
-    if not matches_plan(reply, plan):
+    if not matches_plan(reply, plan) or mentions_other_engine(reply["text"], B2_ENGINE_NAMES[plan.model_id]):
         logger.warning("Hazard chat reply of another job or engine was dropped (%s)", plan.scope)
         return error_response("mismatch", "다른 엔진이나 다른 작업의 기록이 섞인 답이라 보여주지 않았어요.", plan)
     return chat_response(reply, plan)

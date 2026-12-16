@@ -198,13 +198,6 @@
 .chat-send:not(:disabled):active {
   transform: translateY(-50%);
 }
-.ai-notice {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
 .chat-status {
   margin: 0;
   color: var(--muted);
@@ -790,4 +783,15 @@ dialog .toast {
 }
 select:disabled {
   cursor: not-allowed;
+}
+
+#chat-model {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+}
+.chat-details summary {
+  cursor: pointer;
+  font-weight: 600;
 }

@@ -368,12 +368,12 @@ class PipelineResult(Contract):
 
 
 # --- 탐지 결과 입력 detections (M2, docs/spec 02 §4) ------------------------------------------------------
-# 웹 백엔드가 이미 실행한 루미 R1/R2/DL 판정 결과. 이걸 받으면 파이프라인은 vendor 엔진을 다시 돌리지 않는다.
+# 웹 백엔드가 이미 실행한 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델 판정 결과. 이걸 받으면 파이프라인은 vendor 엔진을 다시 돌리지 않는다.
 
 # 판정 권한이 있는 엔진만 받는다. 실험 모델(ROI 1.2, 업로드 모델)은 받지 않는다(02 §2).
-EngineModelId = Literal["lumi-partial-b2", "lumi-stft-1-1", "lumi-partial-1-1"]
+EngineModelId = Literal["lumi-stft-1-1", "lumi-partial-1-1"]
 EngineName = Literal["lumi-1.0", "lumi-r2", "lumi-1.1"]
-ENGINE_NAMES: dict[str, str] = {"lumi-partial-b2": "lumi-1.0", "lumi-stft-1-1": "lumi-r2", "lumi-partial-1-1": "lumi-1.1"}
+ENGINE_NAMES: dict[str, str] = {"lumi-stft-1-1": "lumi-r2", "lumi-partial-1-1": "lumi-1.1"}
 STATIC_PATTERN = "정적 공간 패턴"
 DYNAMIC_PATTERN = "동적 공간 패턴"
 PATTERN_SERIES = ("pattern_area", "pattern_pairs", "pattern_cpd")   # 정적 패턴 측정에 쓰는 프레임 측정 열
@@ -392,7 +392,7 @@ MAX_MEASUREMENT_FRAMES = 1_000_000
 def engine_hazard_types(engine: str) -> tuple[str, ...]:
     """엔진 버전이 검사하는 위험 유형. 목록은 코드에 두지 않고 지식그래프(엔진 config.py의 LABEL_*)에서 읽는다(K-4).
 
-    R1과 DL은 각각 7종, R2는 8종이며 공간 패턴 분류가 다르다. 순서는 계약의 HazardType 순서다. 그래프의 유형이 계약에
+    DL은 7종, R2는 8종이며 공간 패턴 분류가 다르다. 순서는 계약의 HazardType 순서다. 그래프의 유형이 계약에
     없으면(새 버전에서 유형이 생기거나 합쳐짐) 계약부터 고쳐야 하므로 오류로 알린다.
     """
     from knowledge.graph.graph import load_knowledge_graph   # 계약 모듈을 불러올 때 그래프를 읽지 않게

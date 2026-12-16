@@ -38,7 +38,10 @@ def normalize(text: str) -> str:
         if time_index is None:
             continue
         left, right = parts[time_index].split("-->", 1)
-        end_text = right.strip().split()[0]
+        end_fields = right.split()
+        if not end_fields:
+            raise ValueError("자막 종료 시각을 입력해 주세요.")
+        end_text = end_fields[0]
         def expand(value):
             return "00:" + value if value.count(":") == 1 else value
         start, end = seconds(expand(left.strip())), seconds(expand(end_text))

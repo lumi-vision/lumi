@@ -6,8 +6,10 @@ import re
 import unicodedata
 
 from knowledge.graph import wording
+from core.engine.catalog import ENGINE_LABELS, list_models, mentions_other_engine
 from knowledge.graph.graph import RULE_ID, KGBackendError, KGDataError, internal_kinds, load_knowledge_graph
 
+from . import pattern_context, risk_guidance
 from .display import display_types, grouped_types, table
 from knowledge.graph.hazard_knowledge import load_graph
 from knowledge.rag.pdf_rag import index_directory, retrieve
@@ -22,8 +24,8 @@ ALIASES = {
     "교집합": ("교집합",),
     "빠른 장면 전환": ("장면전환", "화면전환", "빠른컷"),
     "적색 플래시": ("적색플래시", "적색점멸", "빨간깜빡", "빨간색플래시"),
-    "휘도 연장": ("휘도연장", "밝기연장"),
-    "적색 연장": ("적색연장",),
+    "휘도 연장": ("휘도연장", "밝기연장", "휘도경계"),
+    "적색 연장": ("적색연장", "적색경계"),
     "공간 패턴": ("딥러닝패턴", "신경망패턴"),
     "정적 공간 패턴": ("정적공간패턴", "공간무늬", "줄무늬", "정적패턴"),
     "동적 공간 패턴": ("동적공간패턴", "동적패턴", "움직이는패턴", "움직이는무늬"),
@@ -55,7 +57,7 @@ ABSENCE_REJECTED = "생성된 답변이 구간 기록으로 확인되지 않은 
 NATIVE_COUNTS = {1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟", 9: "아홉", 10: "열"}
 # K-4 보완(2026-12-10): 버전 비교·출처·기준 질문에는 지식그래프에서 만든 확정 문장(fixed)을 답 앞에 그대로 붙인다.
 # 생성 모델은 그 뒤의 보충 설명만 쓰고, 확정 문장을 고치거나 빠뜨릴 수 없다.
-# 엔진 버전 번호(루미 R1의 "1.0"). 단위가 붙은 수(0.5초, 1.0 Hz)는 버전이 아니다.
+# 엔진 버전 번호(이전 엔진의 "1.0"). 단위가 붙은 수(0.5초, 1.0 Hz)는 버전이 아니다.
 VERSION_NUMBER = re.compile(r"(?i)(?<![a-z\d.])(r[12]|dl|\d+\.\d+)(?![a-z\d.])(?!\s*(?:초|s\b|ms|%|배|Hz|cd|cpd|°|프레임|쌍|개|번|회))")
 COMPARE_WORDS = re.compile(r"달라|다르|다른\s*(?:점|게|건)|차이|비교|바뀌|바뀐|변경|변했|추가|새로\s*(?:생|들어|나온|추가)|"
                            r"업데이트")
@@ -82,7 +84,7 @@ ROLE_REJECTED = "생성된 답변이 참고·대조 자료를 기준의 근거�
 NO_LINK_TAG = "기준값과 직접 연결 없음"
 VALUE_REJECTED = "생성된 보충 설명이 확정 문장의 기준값을 다시 써서 쓰지 않았습니다."
 # 기준값·비교 방향은 확정 문장에만 둔다(2026-12-10 앱 확인: 보충 설명이 1.1 움직이는 무늬의 조건 관계를 틀리게 풀어 씀).
-# 확정 문장이 있는 답에서 생성된 보충 설명의 문장에 기준값이 있으면 그 문장을 뺀다. 버전 번호(루미 DL)·카드 ID(ITU-4)는
+# 확정 문장이 있는 답에서 생성된 보충 설명의 문장에 기준값이 있으면 그 문장을 뺀다. 버전 번호(딥러닝 기반 탐지 모델)·카드 ID(ITU-4)는
 # 값이 아니다. 단위가 붙은 수, 비교 말이 붙은 수, 0.xx 같은 소수, 분수(1/17)를 기준값으로 본다.
 CRITERION_VALUE = re.compile(r"(?<![\w.\-])(?:\d+(?:\.\d+)?\s*(?:%|퍼센트|Hz|헤르츠|cd|cpd|°|쌍|초|ms|s\b|프레임|회|번|배)"
                              r"|\d+(?:\.\d+)?\s*(?:초과|이상|미만|이하)|0\.\d+|\d+\s*/\s*\d+)")
@@ -118,6 +120,7 @@ def named_types(question, engine=None):
     그대로 물으면 그 유형이다(백로그 5). 따로 이름이 나온 유형만 각각 연다("휘도 플래시와 빠른 장면 전환").
     """
     compact = re.sub(r"\s+", "", question)
+    compact = compact.replace("휘도/적색경계", "휘도경계 적색경계")
     for key, rule in table().items():
         shown = rule.get("display") or []
         if key in ALIASES and len(shown) > 1:
@@ -146,14 +149,15 @@ def named_types(question, engine=None):
                     members = ["공간 패턴"]
                 elif engine == "lumi-r2":
                     members = ["정적 공간 패턴", "동적 공간 패턴"]
-                elif engine == "lumi-1.0":
-                    members = ["정적 공간 패턴"]
                 else:
-                    members = ["정적 공간 패턴", "공간 패턴"]
+                    members = ["정적 공간 패턴", "동적 공간 패턴", "공간 패턴"]
             found.extend(key for key in members if key not in found)
-    if engine == "lumi-1.1" and "정적 공간 패턴" in found and not re.search(r"정적(공간)?패턴", compact):
-        # 일반 표현인 줄무늬·공간무늬는 현재 분석 모델을 따르고, 정적 패턴을 명시한 기록은 유지한다.
-        found = list(dict.fromkeys("공간 패턴" if name == "정적 공간 패턴" else name for name in found))
+    if engine == "lumi-1.1":
+        found = list(dict.fromkeys("공간 패턴" if name in ("정적 공간 패턴", "동적 공간 패턴")
+                                   else name for name in found))
+    elif engine == "lumi-r2" and "공간 패턴" in found:
+        found = list(dict.fromkeys([name for name in found if name != "공간 패턴"]
+                                   + ["정적 공간 패턴", "동적 공간 패턴"]))
     return found
 
 
@@ -161,33 +165,24 @@ def safety_question(question):
     return bool(SAFETY_QUESTION.search(question))
 
 
-def version_pair(kg, question):
-    """버전 비교 질문이면 비교할 엔진 버전 (앞, 뒤), 아니면 None.
+def model_terms(question):
+    """표시 이름과 기존 약칭으로 받은 질문을 같은 엔진에 연결한다."""
+    return re.sub(r"딥러닝\s*기반(?:\s*탐지)?(?:\s*모델)?", "DL",
+                  re.sub(r"규칙\s*기반(?:\s*탐지)?(?:\s*모델)?", "R2", question))
 
-    버전 두 개를 말하거나, 버전 하나(또는 "버전")와 차이·추가·비교 같은 말이 함께 있으면 버전 비교다.
-    버전 하나만 말하면 바로 앞 버전과 비교한다. 아무 버전도 말하지 않으면 처음과 마지막 버전을 비교한다.
-    """
-    engines = kg.engines()
-    ordered_models = ("lumi-1.0", "lumi-r2", "lumi-1.1")
-    order = sorted((item["name"] for item in engines),
-                   key=lambda name: ordered_models.index(name) if name in ordered_models else len(ordered_models))
-    if len(order) < 2:
+
+def version_pair(kg, question):
+    """현재 제공하는 두 모델만 비교한다."""
+    question = model_terms(question)
+    available = {item["name"] for item in kg.engines()}
+    pair = ("lumi-r2", "lumi-1.1")
+    if not set(pair).issubset(available):
         return None
-    numbers = {item["label"].rsplit(" ", 1)[-1].upper(): item["name"] for item in engines}
-    numbers.update({engine[5:]: engine for engine in order if engine.startswith("lumi-")})
-    named = list(dict.fromkeys(numbers[n.upper()] for n in VERSION_NUMBER.findall(question) if n.upper() in numbers))
-    if len(named) < 2 and not ((named or "버전" in question) and COMPARE_WORDS.search(question)):
-        return None
-    if len(named) >= 2:
-        chosen = sorted(named, key=order.index)
-        return chosen[0], chosen[-1]
-    if named:
-        # R2와 DL은 R1을 공통 기반으로 비교한다.
-        if named[0] in ("lumi-r2", "lumi-1.1") and "lumi-1.0" in order:
-            return "lumi-1.0", named[0]
-        index = order.index(named[0])
-        return (order[index - 1], named[0]) if index > 0 else (named[0], order[1])
-    return order[0], order[-1]
+    codes = {"R2": pair[0], "DL": pair[1], "1.1": pair[1]}
+    named = {codes[n.upper()] for n in VERSION_NUMBER.findall(question) if n.upper() in codes}
+    if len(named) == 2 or ((named or "버전" in question or "모델" in question) and COMPARE_WORDS.search(question)):
+        return pair
+    return None
 
 
 def role_mixed(text, tags):
@@ -267,21 +262,47 @@ def risk_reason_question(question):
     return bool(RISK_REASON_QUESTION.search(question)) and not DETECTION_WORDS.search(question)
 
 
-def risk_reason_answer(labels, safety):
+def risk_reason_answer(labels, safety, engine=None):
     """위험 이유 질문의 답: 지식그래프의 위험 이유와 그 근거 카드(역할)만 쓴다. 생성 모델·PDF 검색을 쓰지 않는다.
 
-    이유가 등록되지 않은 유형은 "아직 등록된 근거가 없어요"라고만 답한다(지어내지 않는다, 설계 원칙 6).
+    개별 이유 카드가 없을 때에는 검증된 표시 지침을 구분해 제시한다.
     """
     lines, unavailable, links, tags = [], [], {}, {}
     try:
         kg = load_knowledge_graph()
         # 확정 카드가 0장인 이유(카드 검증 전의 공통 이유 등)는 답에 내지 않는다(빈 "(모든 유형 공통)" 줄 금지).
-        found = {label: [r for r in kg.kg_risk_reasons(label) if r["claims"]] for label in labels}
+        found, shared_studies = pattern_context.risk_evidence(kg, labels, engine)
         error = None
     except (KGBackendError, OSError, ValueError) as exc:
         found, error = None, exc
+    guidance = {}
+    if found is not None:
+        try:
+            guidance = risk_guidance.guidance(kg, labels, found, engine)
+        except (KGBackendError, OSError, ValueError):
+            logger.warning("위험 유형 참고 자료를 불러오지 못했습니다.")
+    # The combined spatial question should leave room for the movement guidance, too.
+    if "동적 공간 패턴" in guidance and found.get("정적 공간 패턴"):
+        studies = found["정적 공간 패턴"]
+        selected = [r for r in studies if r["id"] in pattern_context.STRIPE_STUDIES]
+        found["정적 공간 패턴"] = selected or studies[:2]
+    headings, summaries = set(), set()
     for label in labels:
-        lines.append(f"[{label} · 왜 위험한가요]")
+        shown = " + ".join(display_types([label], engine))
+        if shown not in headings:
+            lines.append(f"[{shown} · 왜 위험한가요]")
+            headings.add(shown)
+        if label in guidance:
+            summary, sources = guidance[label]
+            if summary not in summaries:
+                lines.append(f"- 지침 참고 · {summary} (참고 {'·'.join(sources)})")
+                summaries.add(summary)
+                for cid, link in sources.items():
+                    links.setdefault(cid, link)
+                    role = wording.RISK_ROLE_WORDS["reference"]
+                    if role not in tags.setdefault(cid, []):
+                        tags[cid].append(role)
+            continue
         if found is None:
             lines.append("- 지식그래프를 읽지 못해 확인하기 어려워요.")
             unavailable.append({"item": f"{label} 위험 이유", "reason": f"지식그래프를 읽지 못했어요({error})."})
@@ -291,6 +312,8 @@ def risk_reason_answer(labels, safety):
             unavailable.append({"item": f"{label} 위험 이유",
                                 "reason": "원문을 확인해 등록한 위험 이유 카드가 아직 없어요."})
             continue
+        if shared_studies and label == pattern_context.PATTERN:
+            lines.append("줄무늬에 관한 연구 결과입니다. 개별 장면에서 모델이 판정한 이유와는 구분해 주세요.")
         for reason in found[label]:
             by_role = {}
             for claim in reason["claims"]:   # 근거 → 참고 → 대조 → 해석 주의 순서
@@ -302,7 +325,10 @@ def risk_reason_answer(labels, safety):
             cited = " · ".join(f"{word} {'·'.join(ids)}" for word, ids in by_role.items())
             common = "(모든 유형 공통) " if reason.get("common") else ""
             lines.append(f"- {common}{reason['text']} ({cited})")
-    lines.append(RISK_REASON_NOTE)
+    if guidance:
+        lines.append("표시 지침에 관한 설명입니다. 특정 장면의 판정 근거는 영상에서 해당 구간을 선택해 확인할 수 있어요.")
+    else:
+        lines.append(RISK_REASON_NOTE)
     text = "\n".join(lines)
     order = list(wording.RISK_ROLE_WORDS.values())   # 참고 자료 목록의 역할 표시도 근거 → 해석 주의 순서
     shown = {cid: "·".join(sorted(words, key=order.index)) for cid, words in tags.items()}
@@ -350,7 +376,7 @@ def source_score(question, card, default):
 
 
 async def answer_question(service, question, job_id=None, event_id=None, previous_topic=None, event_ids=None,
-                          hazard_types=None):
+                          hazard_types=None, *, engine=None):
     """hazard_types(M8): 유형 설명 질문에서 먼저 설명할 유형(웹이 재생 위치의 구간 유형을 넘긴다). 장면 선택과 함께 쓰지 않는다."""
     from .video_chat import answer_video_question
 
@@ -372,7 +398,13 @@ async def answer_question(service, question, job_id=None, event_id=None, previou
         raise ValueError("장면은 한 번에 8개까지 선택하세요.")
     if selected and not job_id:
         raise ValueError("이 영상을 위험 분석한 뒤 장면을 선택하세요.")
-    named = named_types(question)
+    if engine is not None:
+        supported = next((m.hazard_types for m in list_models() if m.engine == engine), ())
+        if not supported or mentions_other_engine(question, engine) or not set(hazard_types or ()).issubset(supported):
+            return clarify_answer("선택한 모델에서 확인할 수 있는 유형을 질문해 주세요.", False)
+        if previous_topic not in supported:
+            previous_topic = None
+    named = named_types(question, engine)
     named_type = bool(named)
     plan = grounding.intent(question, bool(selected or job_id or hazard_types or previous_topic))
     if not plan.relevant and not named_type and (selected or job_id or hazard_types or previous_topic
@@ -399,7 +431,7 @@ async def answer_question(service, question, job_id=None, event_id=None, previou
         from .video_chat import recorded_answer
         return recorded_answer(service, job_id, selected)
     return await answer_scene_question(service, question, job_id, event_id or next(iter(selected), None),
-                                       previous_topic, _types=hazard_types)
+                                       previous_topic, _types=hazard_types, _engine=engine)
 
 
 async def answer_scene_question(service, question, job_id=None, event_id=None, previous_topic=None,
@@ -426,14 +458,14 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
             raise ValueError("이 분석 결과에서 선택한 장면을 찾지 못했습니다.")
     pattern_engine = _engine
     if pattern_engine is None:
-        codes = {"R1": "lumi-1.0", "R2": "lumi-r2", "DL": "lumi-1.1"}
-        mentioned = {codes[x.upper()] for x in VERSION_NUMBER.findall(question) if x.upper() in codes}
+        codes = {"R2": "lumi-r2", "DL": "lumi-1.1"}
+        mentioned = {codes[x.upper()] for x in VERSION_NUMBER.findall(model_terms(question)) if x.upper() in codes}
         if len(mentioned) == 1:
             pattern_engine = mentioned.pop()
     if not pattern_engine and ("공간 패턴" in (_types or ()) or re.search(r"루미\s*1\.1(?!\d)", question)):
         pattern_engine = "lumi-1.1"
-    elif not pattern_engine and ("정적 공간 패턴" in (_types or ()) or re.search(r"루미\s*1\.0(?!\d)", question)):
-        pattern_engine = "lumi-1.0"
+    elif not pattern_engine and any(t in (_types or ()) for t in ("정적 공간 패턴", "동적 공간 패턴")):
+        pattern_engine = "lumi-r2"
     named = named_types(question, pattern_engine)
     safety = safety_question(question)
     if not _context_only and _risk_type is None and grounding.intent(question).document:
@@ -451,10 +483,10 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
         if not reason_labels:
             return clarify_answer("어떤 위험 유형이 왜 위험한지 궁금한가요? " + ", ".join(display_types(ALIASES))
                                   + " 중 하나를 넣어 물어봐 주세요.", safety)
-        return await asyncio.to_thread(risk_reason_answer, reason_labels, safety)
+        return await asyncio.to_thread(risk_reason_answer, reason_labels, safety, _engine)
     # 버전 비교 질문(K-4 보완): 지식그래프 비교 결과를 확정 문장으로 먼저 쓴다.
     kg, version = None, None
-    if _risk_type is None and (VERSION_NUMBER.search(question) or "버전" in question):
+    if _engine is None and _risk_type is None and (VERSION_NUMBER.search(model_terms(question)) or "버전" in question or "모델" in question):
         try:
             kg = load_knowledge_graph()
             pair = await asyncio.to_thread(version_pair, kg, question)
@@ -510,7 +542,7 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
                               + " 중 하나를 묻거나 @장면을 선택해 주세요.", safety)
     cards, rules = research.cards, research.rules
     # 연구 그래프에 구현 규칙이 없는 유형은 정의만 쓰고, 기준·근거 카드는 "확인하기 어려운 항목"으로 남긴다.
-    # (동적 공간 패턴은 K-1에서 O08 규칙과 루미 DL 코드 출처 LUMI11-1을 넣었다.)
+    # (동적 공간 패턴은 K-1에서 O08 규칙과 딥러닝 기반 탐지 모델 코드 출처 LUMI11-1을 넣었다.)
     unavailable = [{"item": f"{label} 구현 기준·근거 카드",
                     "reason": "지식 그래프에 아직 등록되지 않아 정의만 설명할 수 있어요."}
                    for label in labels if label not in rules]
@@ -523,6 +555,11 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
     # 규칙 설명(구현·한계)은 매핑의 쉬운 말 설명을 쓴다. 규칙 원문의 내부 변수(I_LF 등)는 답에 넘기지 않는다.
     criteria, linked, plain, tags = {}, {}, {}, {}
     fixed = []          # 답 앞에 그대로 붙는 확정 문장(버전 비교·출처 역할·구현 기준)
+    if _engine is not None:
+        supported = next((m.hazard_types for m in list_models() if m.engine == _engine), ())
+        expanded = [label for label in expanded if label in supported]
+        if any(label not in supported for label in labels):
+            return clarify_answer("이 분석 모델의 기록에서 해당 유형의 기준을 확인할 수 없어요.", safety)
     if expanded:
         try:
             kg = kg or load_knowledge_graph()
@@ -530,7 +567,7 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
             for label in expanded:
                 if (_engine == "lumi-1.1" and label in ("정적 공간 패턴", "동적 공간 패턴")
                         and label in (event or {}).get("risk_types", ())):
-                    criteria[label] = ["이전 루미 DL 분석 기록입니다. 현재 분류 점수와 직접 비교할 수 없습니다."]
+                    criteria[label] = ["이전 딥러닝 기반 탐지 모델 분석 기록입니다. 현재 분류 점수와 직접 비교할 수 없습니다."]
                     continue
                 criteria[label] = wording.criteria_text(kg, label, pattern_engine, rule_id=rules[label]["id"])
                 plain[label] = wording.rule_plain(kg, label, _engine, rules[label]["id"])
@@ -545,13 +582,17 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
         except (KGBackendError, OSError, ValueError) as exc:
             criteria, linked, plain, tags, fixed = {}, {}, {}, {}, []
             unavailable.append({"item": "지식그래프 구현 기준",
-                                "reason": f"지식그래프를 읽지 못해 등록된 기준 요약으로 답해요({exc})."})
+                                "reason": f"지식그래프에서 구현 기준을 확인할 수 없어요({exc})."})
+    if _engine is not None:
+        for label in expanded:
+            if not criteria.get(label):
+                criteria[label] = ["선택한 모델의 구현 기준을 확인할 수 없어요."]
     if version is not None:
         fixed = list(version["lines"])
         facts[VERSION_SOURCE] = {"비교": version["label"], "결과": version["lines"]}
         links[VERSION_SOURCE] = {"title": f"지식그래프 버전 비교 · {version['label']} (엔진 기본 설정 차이)", "url": ""}
         link_tags[VERSION_SOURCE] = "버전 비교"
-    elif (VERSION_NUMBER.search(question) or "버전" in question) and kg is None and not expanded:
+    elif _engine is None and (VERSION_NUMBER.search(model_terms(question)) or "버전" in question or "모델" in question) and kg is None and not expanded:
         unavailable.append({"item": "엔진 버전 비교", "reason": "지식그래프를 읽지 못해 버전 차이를 확인하기 어려워요."})
     if not fixed and not event and criteria and CRITERIA_QUESTION.search(question):
         for label in expanded:
@@ -619,6 +660,8 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
     context = {"question": question, "sources": facts, "detected_types": event["risk_types"] if event else [],
                "event_observations": observations, "selected_event": bool(event) and _scope == "event",
                "whole_video": _scope == "video"}
+    if _engine in ENGINE_LABELS:
+        context["analysis_engine"] = ENGINE_LABELS[_engine]
     if fixed:
         context["fixed_answer"] = fixed
     if _context_only:
@@ -672,6 +715,12 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
                            for cid in research.answer_sources(rules[label])}
                 review = getattr(generator, "review_chat", None)
                 rule_names = {rule["id"]: label for label, rule in rules.items()}
+                if (not event and not observations and not source_question and version is None
+                        and CRITERIA_QUESTION.search(question)):
+                    summary = pattern_context.criteria_only(context, _engine, labels, rules)
+                    if summary is not context:
+                        options = {}
+                        context = summary
                 view, back = model_context(context, rule_names)
                 if review and options:
                     decision = await review(view, options)
@@ -700,6 +749,8 @@ async def answer_scene_question(service, question, job_id=None, event_id=None, p
                     view, back = model_context(context, rule_names)
                     decision = await generator.generate_chat(view)
                 reply, citations = decision
+                if _engine and mentions_other_engine(reply, _engine):
+                    raise RagGenerationError("선택한 모델과 다른 설명이 포함되어 저장된 근거로 답했어요.")
                 citations = [back.get(cid, cid) for cid in citations]
                 # 구간 기록이 있는 답(구간·영상 전체)은 구간이 1개 이상이라 부재 표현을 단서와 함께여도 쓰지 않는다.
                 # 유형 설명에는 이 영상의 기록이 없어 조건·일반 문장만 통과한다.

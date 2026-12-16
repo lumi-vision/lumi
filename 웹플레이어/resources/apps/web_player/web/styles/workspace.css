@@ -5,7 +5,7 @@
   --border: #e1e3e6;
   --text: #242629;
   --muted: #62666d;
-  --gutter: clamp(16px, 3.2vw, 52px);
+  --gutter: clamp(16px, 2vw, 48px);
 }
 :root[data-theme="dark"] {
   --bg: #181a19;
@@ -17,7 +17,7 @@
 }
 .header-content,
 main {
-  max-width: 1600px;
+  max-width: none;
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
@@ -158,21 +158,28 @@ dialog .dialog-heading {
   margin-left: 3px;
 }
 @media (min-width: 881px) {
+  :root {
+    --header-height: 70px;
+    --player-gap: clamp(18px, 1.6vw, 28px);
+  }
   .header-content {
-    min-height: 70px;
+    min-height: var(--header-height);
   }
   main:has(#player-view:not([hidden])) {
-    padding-top: clamp(22px, 2vw, 34px);
+    padding-top: var(--player-gap);
   }
   .player-layout {
-    grid-template-columns: minmax(0, 1fr) clamp(240px, 22vw, 318px);
-    column-gap: clamp(22px, 2.4vw, 40px);
+    --side-width: clamp(240px, 12vw + 142px, 460px);
+    --column-gap: clamp(20px, 2vw, 40px);
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr) var(--side-width);
+    column-gap: var(--column-gap);
   }
   .side-card {
     padding-left: clamp(18px, 1.8vw, 30px);
   }
   .side-panel {
-    top: 94px;
+    top: var(--player-top);
   }
   .tasks-section,
   .library-section {
@@ -196,6 +203,28 @@ dialog .dialog-heading {
   }
   .player-layout .video-library {
     gap: 18px;
+  }
+}
+/* Keep the transport visible in short windows, including theater mode. */
+@media (min-width: 601px) {
+  :root {
+    --player-top: calc(var(--header-height) + 1px + var(--player-gap, 20px));
+    --stage-limit: calc(100dvh - var(--player-top) - 16px);
+  }
+  .stage-shell:not(:fullscreen) .stage {
+    max-height: var(--stage-limit);
+  }
+}
+/* The navigation occupies a second row below the desktop breakpoint. */
+@media (min-width: 601px) and (max-width: 900px) {
+  :root {
+    --header-height: 86px;
+  }
+}
+@media (min-width: 881px) {
+  body:not(.wide-view) .chatbot-panel[data-chat="online"] {
+    --picture-height: calc((100cqw - var(--side-width) - var(--column-gap)) * 9 / 16);
+    height: clamp(320px, var(--picture-height), var(--stage-limit));
   }
 }
 @media (max-width: 600px) {

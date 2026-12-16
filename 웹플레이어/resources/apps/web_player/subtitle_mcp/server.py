@@ -7,10 +7,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 from apps.web_player.backend.subtitles import normalize, from_segments
 
-mcp = FastMCP("LUMI Subtitles")
+mcp = MCPServer("LUMI Subtitles")
 
 
 def load_handler():

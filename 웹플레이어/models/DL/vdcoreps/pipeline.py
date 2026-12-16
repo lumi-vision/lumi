@@ -44,15 +44,16 @@ from .metrics import (
     compute_ppr_and_calibrated_series,
     compute_vfm_weibull_series,
 )
-from .photometry import PhotometricConverter, resolve_device
+from models.lumi_common.photometry import PhotometricConverter, resolve_device
 from .neural_pattern import load_pattern_classifier
-from .temporal import (
+from models.lumi_common.temporal import (
+    flash_scene_masks,
     build_flash_boolean_mask,
     build_iris_extended_mask,
     merge_ultrafast_transitions,
     trailing_1s_event_stats,
 )
-from .temporal_mask import (
+from models.lumi_common.temporal_mask import (
     PartialTemporalTransitionEngine,
     RedPixelReversalTracker,
     build_committed_flash_core_packed,
@@ -423,9 +424,7 @@ def _run_partial_analysis_stream(
     ) if LABEL_RED_EXTENDED in selected else np.zeros(total_frames, dtype=bool)
 
     final_masks: dict[str, np.ndarray] = {
-        LABEL_LUM_FLASH: b_lf & (~b_st),
-        LABEL_INTERSECTION: b_lf & b_st,
-        LABEL_SCENE_TRANSITION: b_st & (~b_lf),
+        **flash_scene_masks(b_lf, b_st, selected),
         LABEL_RED_FLASH: b_rf,
         LABEL_LUM_EXTENDED: b_le_raw & (~b_lf),
         LABEL_RED_EXTENDED: b_re_raw & (~b_rf),

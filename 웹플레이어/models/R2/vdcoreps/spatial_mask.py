@@ -29,7 +29,7 @@ import torch
 import torch.nn.functional as F
 
 from .config import PSEConfig, PartialMaskConfig, ViewingGeometry
-from .photometry import resolve_device
+from models.lumi_common.photometry import resolve_device
 from .spatial import (
     StaticPatternDetector,
     evaluate_1d_closed_dual,

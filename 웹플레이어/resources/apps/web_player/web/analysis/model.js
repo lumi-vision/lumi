@@ -2,9 +2,8 @@ import { state } from "../common/state.js";
 import { bytes } from "../common/ui.js";
 
 function modelDetails(model) {
-  if (model.id === "lumi-stft-1-1") return "STFT 정적·동적 패턴 구분 · 부분 감광";
-  if (model.id === "lumi-partial-1-1") return "RegNet 공간 패턴 분류 · 무늬 영역 분할 및 부분 감광";
-  if (model.format === "b2") return "7유형 검출 · 부분 감광";
+  if (model.id === "lumi-stft-1-1") return "STFT 공간 패턴 탐지 · 부분 감광";
+  if (model.id === "lumi-partial-1-1") return "RegNet 공간 패턴 탐지 · 영역 분할 및 부분 감광";
   return model.builtin ? "프레임별 영역 보정" : model.format.toUpperCase() + " · " + bytes(model.size);
 }
 function chosenModel() {
@@ -20,6 +19,7 @@ function jobAnalysisMode(job) {
   return job?.analysis_mode || "verify";
 }
 function setAnalysisMode(mode) {
+  state.selectedJobId = null;
   state.analysisMode = mode;
   try {
     localStorage.setItem("lumi-analysis-mode", mode);
@@ -48,16 +48,16 @@ function matchesHazardScope(job, model = chosenModel()) {
   return current.length === recorded.length && recorded.every((type) => current.includes(type));
 }
 function chosenJob() {
-  return state.jobs.find(
-    (job) =>
-      !job.history_hidden &&
-      job.kind === "analysis" &&
-      job.status === "completed" &&
-      job.model_id === state.modelId &&
-      job.video_id === state.current?.id &&
-      jobAnalysisMode(job) === analysisMode() &&
-      matchesHazardScope(job),
-  );
+  const matches = (job) =>
+    !job.history_hidden &&
+    job.kind === "analysis" &&
+    job.status === "completed" &&
+    job.model_id === state.modelId &&
+    job.video_id === state.current?.id &&
+    jobAnalysisMode(job) === analysisMode() &&
+    matchesHazardScope(job);
+  const pinned = state.selectedJobId && state.jobs.find((job) => job.id === state.selectedJobId);
+  return pinned && matches(pinned) ? pinned : state.jobs.find(matches);
 }
 function chosenResult() {
   return chosenJob()?.result;
@@ -81,6 +81,7 @@ try {
 } catch {}
 
 function rememberModel(id) {
+  state.selectedJobId = null;
   state.preferredModel = id;
   state.modelId = id;
   try {

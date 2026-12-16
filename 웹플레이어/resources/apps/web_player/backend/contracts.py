@@ -1,29 +1,22 @@
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
 
+from core.engine.catalog import DL_ID as LUMI11_ID, R2_ID, MODELS, HAZARD_TYPES
 
-B2_ID = "lumi-partial-b2"
-B2_MODEL = {"id": B2_ID, "name": "루미 R1", "format": "b2", "input_range": "0_1", "builtin": True}
-LUMI11_ID = "lumi-partial-1-1"
-LUMI11_MODEL = {**B2_MODEL, "id": LUMI11_ID, "name": "루미 DL"}
-R2_ID = "lumi-stft-1-1"
-R2_MODEL = {**B2_MODEL, "id": R2_ID, "name": "루미 R2"}
-# 저장된 영상과 설명 기록은 기존 ID로 계속 조회한다.
-B2_MODELS = {B2_ID: B2_MODEL, R2_ID: R2_MODEL, LUMI11_ID: LUMI11_MODEL}
-B2_VERSIONS = {B2_ID: "1.0", R2_ID: "r2", LUMI11_ID: "1.1"}
-RUNNER_MODELS = B2_MODELS
-RUNNER_VERSIONS = dict(B2_VERSIONS)
-PIPELINE_MODELS = B2_MODELS
-HazardType = Literal[
-    "휘도 플래시", "교집합", "빠른 장면 전환", "적색 플래시",
-    "휘도 연장", "적색 연장", "정적 공간 패턴", "동적 공간 패턴", "공간 패턴",
-]
-HAZARD_TYPES = get_args(HazardType)
-B2_HAZARD_TYPES = {B2_ID: HAZARD_TYPES[:7], LUMI11_ID: (*HAZARD_TYPES[:6], "공간 패턴"), R2_ID: HAZARD_TYPES[:8]}
-RUNNER_HAZARD_TYPES = dict(B2_HAZARD_TYPES)
+# 웹과 MCP는 같은 모델 목록을 쓴다. 저장된 분석과 연결할 ID와 엔진 이름은 유지한다.
+B2_MODELS = {
+    key: {"id": key, "name": model.name, "format": "b2", "input_range": "0_1", "builtin": True}
+    for key, model in MODELS.items()
+}
+B2_VERSIONS = {key: model.runner_version for key, model in MODELS.items()}
+B2_ENGINE_NAMES = {key: model.engine for key, model in MODELS.items()}
+B2_HAZARD_TYPES = {key: model.hazard_types for key, model in MODELS.items()}
+RUNNER_MODELS = PIPELINE_MODELS = B2_MODELS
+RUNNER_VERSIONS = B2_VERSIONS
+RUNNER_HAZARD_TYPES = B2_HAZARD_TYPES
+HazardType = Literal[HAZARD_TYPES]
 HazardSelection = Annotated[list[HazardType], Field(min_length=1, max_length=len(HAZARD_TYPES))]
-B2_ENGINE_NAMES = {model_id: f"lumi-{version}" for model_id, version in B2_VERSIONS.items()}  # engine names
 SEGMENT_ID_PATTERN = r"^[0-9a-f]{12}-s[0-9]{3,}$"  # pipeline segment ids: media id prefix + index
 PIPELINE_FIELDS = frozenset({"reason", "low_info", "segment_id"})  # never part of a LUMI engine result
 ROI_ID = "lumi-spectral-roi-1-2"
@@ -119,7 +112,7 @@ CORRECTION_CHECKED = ("completed", "no_verified_candidate")  # the re-check ran 
 
 
 class CorrectionEngine(BaseModel):
-    model_id: Literal[B2_ID, R2_ID, LUMI11_ID]
+    model_id: Literal[R2_ID, LUMI11_ID]
     name: Literal[tuple(B2_ENGINE_NAMES.values())]
 
     @model_validator(mode="after")

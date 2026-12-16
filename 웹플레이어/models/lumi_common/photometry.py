@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .config import PSEConfig
+from .config import TemporalConfig
 
 
 def resolve_device(device: str | torch.device | None = None) -> torch.device:
@@ -31,7 +31,7 @@ class PhotometricConverter:
     def __init__(
         self,
         l_max_cd_m2: float = 200.0,
-        pse: PSEConfig = PSEConfig(),
+        pse: TemporalConfig = TemporalConfig(),
         device: torch.device | None = None,
     ) -> None:
         self.l_max_cd_m2 = float(l_max_cd_m2)

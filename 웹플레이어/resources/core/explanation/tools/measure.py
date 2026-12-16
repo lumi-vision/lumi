@@ -60,7 +60,7 @@ def engine_source(segment: DetectedSegment) -> str:
 def same_engine(segment: DetectedSegment, measurement: PatternMeasurement) -> bool:
     """측정이 그 구간을 판정한 규칙 엔진의 것인지. 아니면 not_comparable(기준 비교·자막에 쓰지 않음).
 
-    detections 입력 구간(루미 R1/R2/DL)은 그 엔진의 프레임 측정만, 내장 A1 엔진이 판정한 구간(detections 없이 부른
+    detections 입력 구간(규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델)은 그 엔진의 프레임 측정만, 내장 A1 엔진이 판정한 구간(detections 없이 부른
     PySide6 경로)은 같은 A1 엔진·같은 리비전의 측정만 같은 엔진이다. CNN 구간은 규칙 엔진 판정이 아니므로 False.
     """
     if segment.source != "vendor":

@@ -54,9 +54,9 @@ export function bindYouTube(showPage, importVideo) {
     openTab.hidden = !link;
     original.hidden = !link;
     error.textContent = "";
-    submit.textContent = "가져와서 R2로 분석·보정";
+    submit.textContent = "규칙 기반 탐지 모델로 분석·보정";
     note.textContent = link
-      ? "YouTube 영상 전체를 보관함에 저장하고 R2로 분석·보정합니다. 다운로드와 처리가 허용된 영상만 사용하세요."
+      ? "YouTube 영상 전체를 보관함에 저장하고 규칙 기반 탐지 모델로 분석·보정합니다. 다운로드와 처리가 허용된 영상만 사용하세요."
       : "직접 다운로드가 허용된 MP4, WebM, MOV, M4V 파일을 보관함에 추가하고 전체 유형을 검사합니다. 보정 후 재검사까지 진행합니다.";
   }
 
@@ -102,7 +102,7 @@ export function bindYouTube(showPage, importVideo) {
     note.textContent = "영상에 연결하는 중…";
     try {
       if (!state.models.some(model => model.id === "lumi-stft-1-1" && model.runnable))
-        throw Error("R2 연결을 확인한 후 다시 시도해 주세요.");
+        throw Error("규칙 기반 탐지 모델 연결을 확인한 후 다시 시도해 주세요.");
       if (link) {
         note.textContent = "YouTube에서 영상과 소리를 가져오는 중입니다. 닫으면 취소됩니다.";
         submit.textContent = "가져오는 중…";

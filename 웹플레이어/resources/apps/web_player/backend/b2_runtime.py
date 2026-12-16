@@ -5,7 +5,7 @@
 import asyncio  # noqa: F401  (테스트가 하위 프로세스 생성을 이 이름으로 바꾼다)
 from pathlib import Path
 
-from apps.web_player.backend.contracts import B2_ID, PIPELINE_FIELDS, Prediction
+from apps.web_player.backend.contracts import R2_ID, PIPELINE_FIELDS, Prediction
 from apps.web_player.backend.engine_link import lumi_engine
 from core.engine import run as engine_run
 
@@ -46,7 +46,7 @@ def web_result(engine_result, destination):
     return data
 
 
-async def infer(source, destination, model_id=B2_ID, *, analysis_mode="verify", hazard_types=None, on_progress=None,
+async def infer(source, destination, model_id=R2_ID, *, analysis_mode="verify", hazard_types=None, on_progress=None,
                 cache=None):
     python = local_python()
     if not python:

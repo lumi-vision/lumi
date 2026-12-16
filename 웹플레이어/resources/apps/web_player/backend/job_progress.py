@@ -53,7 +53,7 @@ def playable(job):
 
 
 def job_phases(job, explanation_expected=False):
-    """`phases` of a LUMI R1/R2/DL analysis job, or None for subtitles and experimental models (V05)."""
+    """`phases` of a LUMI R2/DL analysis job, or None for subtitles and experimental models (V05)."""
     if job.get("kind") != "analysis" or job.get("model_id") not in PIPELINE_MODELS:
         return None
     return {"playable": playable(job), "lumi": lumi_phase(job),

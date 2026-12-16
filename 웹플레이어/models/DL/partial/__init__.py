@@ -6,6 +6,7 @@ import numpy as np
 from .student import StudentSegmenter
 from .person import PersonMasks
 from .natural import render
+from .recovery import field_candidate, recover_verified
 from .full_field import residual_envelope
 from .temporal import ramp
 
@@ -72,6 +73,9 @@ class Plan:
 def correct(source, work, original, fps, timing, ffmpeg, encoder, check, passes,
             progress, device, deadline):
     plan = Plan(original, fps)
+    recover = (plan.flash.any() and not plan.red.any() and field_candidate(source, plan.flags))
+    pulsating = plan.flash.mean() > .85
+    span = 62 if recover else 72
     model = StudentSegmenter(device=device)
     people = PersonMasks(device)
     count = original.total_frames
@@ -83,19 +87,25 @@ def correct(source, work, original, fps, timing, ffmpeg, encoder, check, passes,
         if i and deadline - started < elapsed + 10:
             break
         path = work / f"dim-{i}.mp4"
-        start = 22 + 72 * i // attempts
-        stop = 22 + 72 * (i+1) // attempts
+        start = 22 + span * i // attempts
+        stop = 22 + span * (i+1) // attempts
         mid = (start+stop)//2
-        step = progress.frames(count, start, mid, f"DL 부분 감광 {i+1}차")
+        step = progress.frames(count, start, mid, f"부분 감광 {i+1}차")
         with encoder(source, path, *plan.size, fps, ffmpeg, timing, codec=CODEC, on_frame=step) as write:
             render(plan, source, model, people, write)
-        checked = check(path, progress.frames(count, mid, stop, f"DL 감광본 재검사 {i+1}차"))
+        checked = check(path, progress.frames(count, mid, stop, f"감광본 재검사 {i+1}차"))
         if passes(checked):
             effects = ["pattern"]
             if plan.flash.any():
                 effects.append("temporal")
             if plan.red.any():
                 effects.append("red_chroma")
+            if recover:
+                improved = recover_verified(
+                    source, path, work, plan, timing, ffmpeg, encoder, check, passes,
+                    progress, deadline, monotonic() - started, pulsating)
+                if improved is not None:
+                    path, checked = improved
             return path, effects, checked
         path.unlink(missing_ok=True)
         if i == len(REDUCTIONS) and plan.long_pattern:

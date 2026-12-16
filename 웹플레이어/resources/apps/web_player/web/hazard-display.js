@@ -16,7 +16,7 @@ function displayHazardTypes(types, table) {
   return shown;
 }
 
-// The name inside a sentence; a grouped type keeps what it was in brackets (공간 패턴(움직이는 무늬)).
+// The name inside a sentence; details are optional.
 function explainHazardType(type, table) {
   const rule = table?.[type];
   const base = displayHazardTypes([type], table).join(" + ");
@@ -38,17 +38,22 @@ function resultSkipSegments(result, table) {
   return lists.length ? lists.flatMap(list => displayDangerSegments(list, table)) : undefined;
 }
 
-// Analysis options: one checkbox per shown type. `types` are the engine types it selects, `own` the ones that
-// decide whether it shows as checked (교집합 is selected by both 휘도 플래시 and 빠른 장면 전환).
+// A combined verdict belongs to the scope only when all its labels are checked.
 function hazardOptionGroups(types, table) {
   return displayHazardTypes(types, table).map(label => {
-    const covered = types.filter(type => displayHazardTypes([type], table).includes(label));
-    const own = covered.filter(type => displayHazardTypes([type], table).length === 1);
-    return {label, types: covered, own: own.length ? own : covered};
+    const own = types.filter(type => {
+      const labels = displayHazardTypes([type], table);
+      return labels.length === 1 && labels[0] === label;
+    });
+    return {label, types: own};
   });
+}
+
+function hazardScope(types, table, selectedLabels) {
+  return types.filter(type => displayHazardTypes([type], table).every(label => selectedLabels.has(label)));
 }
 
 if (typeof module !== "undefined") {
   module.exports = {hazardDisplayTable, displayHazardTypes, explainHazardType, displayDangerSegments, resultSkipSegments,
-                    hazardOptionGroups};
+                    hazardOptionGroups, hazardScope};
 }

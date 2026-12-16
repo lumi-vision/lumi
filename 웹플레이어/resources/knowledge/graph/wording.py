@@ -117,10 +117,12 @@ def _engines_label(labels: list[str]) -> str:
 
 
 def _checking(kg: KnowledgeGraph, hazard_type: str, engine: str | None) -> list[dict]:
-    """값을 쓸 엔진 버전: 분석한 버전이 그 유형을 검사하면 그 버전만, 아니면 그 유형을 검사하는 버전 모두."""
-    engines = [item for item in kg.engines() if hazard_type in item["hazard_types"]]
+    """값을 쓸 엔진 버전: 지정한 엔진에 기준이 없으면 다른 엔진의 값을 빌리지 않는다."""
+    from core.engine.catalog import ENGINE_LABELS
+    engines = [{**item, "label": ENGINE_LABELS[item["name"]]} for item in kg.engines()
+               if item["name"] in ENGINE_LABELS and hazard_type in item["hazard_types"]]
     chosen = [item for item in engines if item["name"] == engine]
-    return chosen or engines
+    return chosen if engine is not None else engines
 
 
 def criteria_blocks(kg: KnowledgeGraph, hazard_type: str, engine: str | None = None,
@@ -149,7 +151,7 @@ def criteria_blocks(kg: KnowledgeGraph, hazard_type: str, engine: str | None = N
 
 def criteria_text(kg: KnowledgeGraph, hazard_type: str, engine: str | None = None,
                   rule_id: str | None = None) -> list[str]:
-    """criteria_blocks를 줄 목록으로: "[루미 DL 값]" 머리줄과 "- 기준" 줄."""
+    """criteria_blocks를 줄 목록으로: "[딥러닝 기반 탐지 모델 값]" 머리줄과 "- 기준" 줄."""
     lines: list[str] = []
     for block in criteria_blocks(kg, hazard_type, engine, rule_id):
         lines.append(f"[{block['label']} 값]")

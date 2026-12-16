@@ -2,7 +2,7 @@
 
 Implements the confirmed hazard caption specifications:
   - Timing (`1-b`): Active throughout the entire mask dimming span (`alpha_t < 1` and `W_t > 0`),
-    displaying real-time per-frame hazard labels (`ALL_HAZARD_LABELS`) at full opacity during
+    displaying real-time per-frame hazard labels in detector order at full opacity during
     confirmed hazard frames and smoothly fading opacity along entry/exit ramps.
   - Format (`2`): `[위험 감지] <라벨1> · <라벨2>` (keeping `교집합` literally as `교집합`).
   - Style (`3-b`): Bright Korean text (`Malgun Gothic Bold`) with crisp black outline stroke and
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .config import ALL_HAZARD_LABELS, VideoAnalysisResult, mask_to_spans
+from .config import VideoAnalysisResult, mask_to_spans
 
 DEFAULT_CAPTION_PREFIX: str = "[위험 감지] "
 DEFAULT_CAPTION_JOINER: str = " · "
@@ -105,8 +105,8 @@ def build_frame_caption_schedule(
         idx = int(t)
         active_lbls = [
             lbl
-            for lbl in ALL_HAZARD_LABELS
-            if (lbl in res_before.frame_masks and bool(res_before.frame_masks[lbl][idx]))
+            for lbl in res_before.frame_masks
+            if bool(res_before.frame_masks[lbl][idx])
         ]
         if not active_lbls:
             active_lbls = [extra_safe_fallback_label]

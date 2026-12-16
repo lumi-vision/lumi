@@ -5,6 +5,7 @@ import { $, el, formatTime, video } from "../common/ui.js";
 
 const chat = {
   log: $("chat-log"),
+  model: $("chat-model"),
   intro: $("chat-intro"),
   form: $("chat-form"),
   question: $("chat-question"),
@@ -27,6 +28,16 @@ function selectedConversation() {
   }
   return chat.conversations.get(id);
 }
+
+// An automatic default in the player is not a choice for a new conversation.
+chat.model.onchange = () => {
+  const select = $("model-select");
+  select.value = chat.model.value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+};
+$("model-select").addEventListener("change", (event) => {
+  selectedConversation().modelId = event.target.value;
+});
 
 function selectRiskMarker(range, position) {
   if (!state.current || !state.config.hazard_chat_configured) return;
@@ -75,13 +86,22 @@ function selectRiskMarker(range, position) {
 
 function updateChatControls() {
   const conversation = selectedConversation();
-  if (conversation.draftContext && conversation.draftContext.modelId !== state.modelId) {
+  const job = chosenJob();
+  const draft = conversation.draftContext;
+  if (draft && (draft.modelId !== state.modelId || draft.jobId !== job?.id)) {
     conversation.draftContext = null;
     conversation.draft = "";
     chat.question.value = "";
   }
   const configured = Boolean(state.config.hazard_chat_configured);
-  const enabled = configured && !conversation.pending;
+  if (chat.model.options.length !== state.models.length + 1) {
+    chat.model.options.length = 1;
+    for (const model of state.models) chat.model.add(new Option(model.name, model.id));
+  }
+  chat.model.hidden = !configured || Boolean(job);
+  chat.model.value = conversation.modelId === state.modelId ? state.modelId : "";
+  chat.model.disabled = conversation.pending;
+  const enabled = configured && !conversation.pending && Boolean(job || chat.model.value);
   chat.form.closest(".chatbot-panel").dataset.chat = configured ? "online" : "offline";
   if (chat.active !== conversation) {
     chat.active?.finishReply?.();
@@ -117,6 +137,11 @@ function chatReply(response) {
   if (view.heading) reply.append(el("p", "chat-reply-heading", view.heading));
   for (const notice of view.notices) reply.append(el("p", "chat-notice", notice));
   reply.append(el("p", "chat-answer", view.text));
+  if (response.full_text) {
+    const full = el("details", "chat-details");
+    full.append(el("summary", "", "전체 답변 보기"), el("p", "chat-answer", response.full_text));
+    reply.append(full);
+  }
   if (view.unavailable.length) {
     const items = el("ul");
     items.setAttribute("aria-label", "확인하기 어려운 항목");
@@ -215,20 +240,22 @@ async function displayChatReply(conversation, response) {
 }
 
 async function sendChat(conversation, question, context) {
-  const modelId = context?.modelId || state.modelId || null;
+  const job = chosenJob();
+  const modelId = job?.model_id || chat.model.value;
+  if (!modelId) return;
   // The current model and job go along so a whole-video question ("이 영상 …") is answered from this job (M8).
   const payload = {
     question,
     video_id: state.current?.id ?? null,
     model_id: modelId,
-    analysis_job_id: state.current ? (chosenJob()?.id ?? null) : null,
+    analysis_job_id: job?.id ?? null,
     previous_topic: conversation.topics.get(modelId) ?? null,
   };
   let label = question;
   if (context) {
     Object.assign(payload, {
       video_id: context.videoId,
-      model_id: context.modelId || null,
+      model_id: modelId,
       at_seconds: context.position,
       view: context.view,
       analysis_job_id: context.jobId ?? null,

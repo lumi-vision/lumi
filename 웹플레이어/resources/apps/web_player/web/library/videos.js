@@ -43,6 +43,7 @@ function clearSelectedVideo() {
   state.version++;
   state.current = null;
   state.jobs = [];
+  state.selectedJobId = null;
   state.view = "original";
   dangerSkip.reset();
   riskTimeline.setSegments();
@@ -165,6 +166,7 @@ async function selectVideo(item) {
   riskTimeline.setSegments();
   state.current = item;
   state.jobs = [];
+  state.selectedJobId = null;
   state.view = "original";
   video.pause();
   compare.pause();

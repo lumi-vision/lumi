@@ -86,9 +86,9 @@ async def predict(body: PredictRequest):
                     analysis_mode=body.analysis_mode, hazard_types=body.hazard_types,
                 )
             elif body.hazard_types is not None:
-                raise ValueError("위험 유형 선택은 루미 R1, R2 또는 DL 모델에서 지원합니다.")
+                raise ValueError("위험 유형 선택은 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델에서 지원합니다.")
             elif body.analysis_mode == "detect":
-                raise ValueError("원본만 검사는 루미 R1, R2 또는 DL 모델에서 지원합니다.")
+                raise ValueError("원본만 검사는 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델에서 지원합니다.")
             elif body.model_id == ROI_ID and body.format == "roi":
                 from apps.web_player.colab.roi.video import process_roi
                 raw = await asyncio.to_thread(process_roi, source, output)
