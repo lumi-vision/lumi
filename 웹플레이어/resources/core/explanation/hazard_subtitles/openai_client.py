@@ -107,19 +107,23 @@ async def relay_post(config, operation, text, images, timeout):
 
     if time.time() >= config["until"]:
         raise OpenAIError("공모전 AI 이용 기간이 끝났습니다. 영상 분석과 보정은 계속 사용할 수 있습니다.")
-    context = b"lumi-private-relay-v1"
+    demo = config.get("mode") == "public-demo"
+    context = b"lumi-public-demo-v1" if demo else b"lumi-private-relay-v1"
+    endpoint = "/v1/demo" if demo else "/v1/lumi"
     client_key = X25519PrivateKey.generate()
     peer = X25519PublicKey.from_public_bytes(bytes.fromhex(config["public"]))
     key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=context).derive(client_key.exchange(peer))
     box = AESGCM(key)
-    body = {"op":operation, "input":json.loads(text), "time":int(time.time()), "ticket":config["ticket"],
+    body = {"op":operation, "input":json.loads(text), "time":int(time.time()),
             "jpeg":[base64.b64encode(frame).decode("ascii") for frame in images]}
+    if not demo:
+        body["ticket"] = config["ticket"]
     iv = os.urandom(12)
     raw = client_key.public_key().public_bytes_raw() + iv + box.encrypt(
         iv, json.dumps(body,ensure_ascii=False).encode("utf8"), context)
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            reply = await client.post(config["url"] + "/v1/lumi", content=raw,
+            reply = await client.post(config["url"] + endpoint, content=raw,
                                       headers={"Content-Type":"application/octet-stream"})
     except httpx.RequestError:
         raise OpenAIError("루미 AI 중계 서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.") from None
