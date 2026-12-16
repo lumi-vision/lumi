@@ -8,7 +8,7 @@
 - 근거가 없거나 계산에 실패한 항목은 지어내지 않고 "확인하기 어려운 항목"으로 사유와 함께 적는다(설계 원칙 6).
 - 보강 에이전트는 질문 중에 자동으로 돌리지 않는다(호출이 여러 번 필요해 응답 시간 한도를 넘을 수 있음).
   이미 보강한 구간이면 그 결과를 함께 쓰고, 아니면 보강 도구(reinforce_uncertain_segment)를 안내한다.
-- M8: 답변은 그 구간을 판정한 엔진 버전(루미 R1/R2/DL)을 밝히고, 영상 전체 질문은 실제 구간 기록으로만 집계한다.
+- M8: 답변은 그 구간을 판정한 엔진 버전(규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델)을 밝히고, 영상 전체 질문은 실제 구간 기록으로만 집계한다.
   비어 있는 근거 계산은 EVIDENCE_SECONDS 안에서만 하고(답변 생성 55초와 합쳐 웹·플레이어의 120초 안), 넘으면
   "확인하기 어려운 항목"으로 남긴다.
 - K-4: 구현 기준 문장과 기준값은 지식그래프에서 그 구간을 판정한 엔진 버전의 것을 쓰고(criteria_engine), 같은 버전의
@@ -99,8 +99,8 @@ def _seconds(ms: int) -> str:
 
 
 def engine_label(name: str) -> str:
-    """lumi-1.1 → 루미 DL. 그 밖의 이름(CNN 등)은 그대로."""
-    return {"lumi-1.0": "루미 R1", "lumi-r2": "루미 R2", "lumi-1.1": "루미 DL"}.get(name, name)
+    from core.engine.catalog import ENGINE_LABELS
+    return ENGINE_LABELS.get(name, name)
 
 
 def engine_of(record: SegmentRecord) -> dict[str, str]:

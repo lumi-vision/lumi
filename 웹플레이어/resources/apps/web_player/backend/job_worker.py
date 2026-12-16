@@ -13,6 +13,7 @@ from apps.web_player.backend.contracts import (
     RUNNER_MODELS,
 )
 from apps.web_player.backend.db import now
+from apps.web_player.backend.hazard_display import display_types
 from apps.web_player.backend.pipeline_adapter import PipelineLink, correction_record
 
 from core.engine.run import job_timeout
@@ -176,7 +177,7 @@ class JobWorker:
                     else "검사 완료 · 재검사를 통과한 보정본 없음"
                 )
             if hazard_types:
-                stage += f" · 선택 {len(hazard_types)}유형"
+                stage += f" · 선택 {len(display_types(hazard_types, job['model_id']))}유형"
             # No await between these two: a pipeline that finished first is attached exactly once.
             result = self.pipelines.explain_result(job_id, result, out)
             self.library.store.patch(

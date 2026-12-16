@@ -95,7 +95,7 @@ def detections_from_measurements(record, model_id):
 
 def engine_segment(record, model_id):
     """(segment_id, (start_ms, end_ms, hazard_type)) of a pipeline segment record, or None when the record is
-    not one of this LUMI engine's segments: R1, R2 and DL records never stand in for each other."""
+    not one of this LUMI engine's segments: R2 and DL records never stand in for each other."""
     try:
         segment = record["segment"]
         span = segment["start_ms"], segment["end_ms"]

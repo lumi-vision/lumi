@@ -13,7 +13,7 @@ SOURCE = ROOT / "vdcoreps"
 def load_engine(device="auto"):
     """Load temporal rules and the frame-level spatial classifier."""
     if not SOURCE.is_dir():
-        raise ValueError("루미 DL 기준 소스 폴더가 없습니다.")
+        raise ValueError("딥러닝 기반 탐지 모델 기준 소스 폴더가 없습니다.")
     import torch
     if __package__:
         from .vdcoreps import ALL_HAZARD_LABELS, PartialMaskConfig, PSEConfig, ViewingConfig, analyze_video
@@ -24,7 +24,7 @@ def load_engine(device="auto"):
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     if device not in {"cpu", "cuda"} or (device == "cuda" and not torch.cuda.is_available()):
-        raise ValueError("지정한 루미 DL 연산 장치를 사용할 수 없습니다.")
+        raise ValueError("지정한 딥러닝 기반 탐지 모델 연산 장치를 사용할 수 없습니다.")
     options = {
         "viewing": ViewingConfig(profile="laptop", l_max_cd_m2=200.0),
         "pse": PSEConfig(),
@@ -42,9 +42,9 @@ def save_masks(result, folder, source, options, *, png=True):
 
     packed = result.packed_hazards
     if packed is None or result.weight_masks_u8 is None:
-        raise RuntimeError("루미 DL 분석 결과에 부분 마스크가 없습니다.")
+        raise RuntimeError("딥러닝 기반 탐지 모델 분석 결과에 부분 마스크가 없습니다.")
     if len(packed.confirmed_core_packed) != result.total_frames or len(result.weight_masks_u8) != result.total_frames:
-        raise RuntimeError("루미 DL 마스크 프레임 수가 입력과 다릅니다.")
+        raise RuntimeError("딥러닝 기반 탐지 모델 마스크 프레임 수가 입력과 다릅니다.")
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
@@ -85,7 +85,7 @@ def save_masks(result, folder, source, options, *, png=True):
 
     active = packed.confirmed_core_packed.any(axis=(1, 2))
     report = {
-        "model": "루미 DL", "source": Path(source).name,
+        "model": "딥러닝 기반 탐지 모델", "source": Path(source).name,
         "frames": result.total_frames, "fps": result.fps,
         "original_size": [result.orig_width, result.orig_height],
         "analysis_size": [result.analysis_width, result.analysis_height],
@@ -103,7 +103,7 @@ def save_masks(result, folder, source, options, *, png=True):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="루미 DL 프레임별 마스크 생성")
+    parser = argparse.ArgumentParser(description="딥러닝 기반 탐지 모델 프레임별 마스크 생성")
     parser.add_argument("video", type=Path, nargs="?")
     parser.add_argument("--output", type=Path, help="새 결과 폴더 경로")
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
@@ -113,7 +113,7 @@ def main():
         window = Tk()
         try:
             window.withdraw()
-            chosen = filedialog.askopenfilename(title="루미 DL 분석 영상 선택")
+            chosen = filedialog.askopenfilename(title="딥러닝 기반 탐지 모델 분석 영상 선택")
         finally:
             window.destroy()
         if not chosen:

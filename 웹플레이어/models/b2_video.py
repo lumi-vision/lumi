@@ -26,7 +26,7 @@ else:
         risk_curve,
     )
     from media_io import EncoderError, candidate_encoder, probe, probe_timeline, source_timing
-SOURCE = Path(__file__).resolve().parent / "R1"
+
 
 
 STRENGTHS = range(0, 91, 10)
@@ -136,11 +136,11 @@ def recheck(path, analyze_video, options, frame_count, fps, *, on_frame=None):
     else:
         encoded_frames, encoded_fps = probe(path)
     if encoded_frames != frame_count or abs(encoded_fps - fps) > 0.001:
-        raise ValueError("B2 후보의 시간축이 원본과 일치하지 않습니다.")
+        raise ValueError("루미 후보의 시간축이 원본과 일치하지 않습니다.")
     callbacks = {"on_frame": on_frame} if on_frame is not None else {}
     checked = analyze_video(path, **options, **callbacks, collect_physical_stats=False, collect_masks=False)
     if checked.total_frames != frame_count or abs(checked.fps - fps) > 0.001:
-        raise ValueError("B2 후보 재검사에서 일부 프레임 또는 시간축을 확인하지 못했습니다.")
+        raise ValueError("루미 후보 재검사에서 일부 프레임 또는 시간축을 확인하지 못했습니다.")
     return checked
 
 
@@ -241,7 +241,9 @@ def try_residual(
     return None
 
 
-def process_b2(source, destination, version="1.0", analysis_mode="verify", hazard_types=None, *, report=None):
+def process_b2(source, destination, version="r2", analysis_mode="verify", hazard_types=None, *, report=None):
+    if version not in {"r2", "1.1"}:
+        raise ValueError("지원하지 않는 루미 모델 버전입니다.")
     if analysis_mode not in {"detect", "verify"}:
         raise ValueError("지원하지 않는 루미 분석 모드입니다.")
     verify = analysis_mode == "verify"
@@ -249,53 +251,24 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
     source, destination = Path(source), Path(destination)
     ffmpeg = shutil.which("ffmpeg") if verify else None
     if verify and not ffmpeg:
-        raise ValueError("B2 보정 영상 인코딩에는 FFmpeg가 필요합니다.")
+        raise ValueError("루미 보정 영상 인코딩에는 FFmpeg가 필요합니다.")
     progress = AnalysisProgress(report)
     progress.update(0, "원본 영상 확인 중")
-    frame_count, fps, boundaries = probe_timeline(source, allow_vfr=version in {"1.1", "r2"})
+    frame_count, fps, boundaries = probe_timeline(source, allow_vfr=True)
     timing = replace(source_timing(source), boundaries=boundaries) if verify else None
     device = os.getenv("LUMI_B2_DEVICE", "auto")
-    if version in {"1.1", "r2"}:
-        if version == "r2":
-            if __package__:
-                from .R2 import lumi11_masks as detector
-            else:
-                from R2 import lumi11_masks as detector
-        elif __package__:
-            from .DL import lumi11_masks as detector
+    if version == "r2":
+        if __package__:
+            from .R2 import lumi11_masks as detector, residual_correction as correction
         else:
-            from DL import lumi11_masks as detector
-        engine_source = detector.ROOT
-        analyze_video, options, hazard_labels = detector.load_engine(device)
-    elif version == "1.0":
-        engine_source = SOURCE
-        if str(SOURCE) not in sys.path:
-            sys.path.insert(0, str(SOURCE))
-        import torch
-        from partial_coreops_1112 import B2PartialConfig
-        from vdcoreps import ALL_HAZARD_LABELS, PSEConfig, ViewingConfig, analyze_video
-
-        torch.set_num_threads(4)
-        if device == "auto":
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-        if device not in {"cuda", "cpu"} or (device == "cuda" and not torch.cuda.is_available()):
-            raise ValueError("B2에 지정된 연산 장치를 사용할 수 없습니다.")
-        viewing = ViewingConfig(
-            profile="laptop",
-            diagonal_inch=15.6,
-            viewing_distance_cm=56,
-            l_max_cd_m2=200,
-            analysis_max_width=640,
-        )
-        options = {
-            "viewing": viewing,
-            "pse": PSEConfig(),
-            "mask_config": B2PartialConfig().to_mask_config(),
-            "device": device,
-        }
-        hazard_labels = ALL_HAZARD_LABELS
+            from R2 import lumi11_masks as detector, residual_correction as correction
     else:
-        raise ValueError("지원하지 않는 루미 모델 버전입니다.")
+        if __package__:
+            from .DL import lumi11_masks as detector, residual_correction as correction
+        else:
+            from DL import lumi11_masks as detector, residual_correction as correction
+    engine_source = detector.ROOT
+    analyze_video, options, hazard_labels = detector.load_engine(device)
     supported = tuple(hazard_labels)
     scope = {}
     if hazard_types is not None:
@@ -320,11 +293,11 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
         source, **options, **callbacks, collect_physical_stats=False, collect_masks=verify
     )
     if original.total_frames != frame_count or abs(original.fps - fps) > 0.001:
-        raise ValueError("B2 원본 분석의 시간축을 확인할 수 없습니다.")
+        raise ValueError("루미 원본 분석의 시간축을 확인할 수 없습니다.")
 
     offset = (timing or source_timing(source)).video_delay
     scope["risk_curve"] = risk_curve(original, offset)
-    original_segments = intervals(original, boundaries)
+    original_segments = intervals(original, boundaries, offset=offset)
     export_measurements(
         original,
         destination.parent / MEASUREMENTS_FILE,
@@ -334,15 +307,15 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
         supported,
         hazard_labels,
         boundaries,
+        offset=offset,
     )
     if not verify:
         progress.update(97, "원본 검사 결과 정리 중")
         return {"kind": "detection", "danger_segments": original_segments, "verified_strengths": [], **scope}
     progress.update(20, "부분 보정 마스크 준비 중")
     if original.packed_hazards is None:
-        raise ValueError("B2 원본 분석의 부분 마스크를 확인할 수 없습니다.")
-    if version in {"1.1", "r2"}:
-        detector.save_masks(original, destination.parent / ("r2-masks" if version == "r2" else "lumi11-masks"), source, options, png=False)
+        raise ValueError("루미 원본 분석의 부분 마스크를 확인할 수 없습니다.")
+    detector.save_masks(original, destination.parent / ("r2-masks" if version == "r2" else "lumi11-masks"), source, options, png=False)
 
     def check(path, on_frame):
         if boundaries is not None:
@@ -364,16 +337,6 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
     def is_verified(checked):
         return passes(checked, hazard_labels)
 
-    if version in {"r2", "1.1"}:
-        if version == "r2":
-            if __package__:
-                from .R2 import residual_correction as correction
-            else:
-                from R2 import residual_correction as correction
-        elif __package__:
-            from .DL import residual_correction as correction
-        else:
-            from DL import residual_correction as correction
     candidates = {}
     pending = []
     strongest = None
@@ -429,7 +392,7 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
                 strength,
                 ffmpeg,
                 timing=timing,
-                use_model_weights=version in {"1.1", "r2"},
+                use_model_weights=True,
                 on_frame=renderer,
             )
             checked = check(
@@ -440,8 +403,7 @@ def process_b2(source, destination, version="1.0", analysis_mode="verify", hazar
             if is_verified(checked):
                 candidates[strength] = (path, [], risk_curve(checked, offset))
             elif (
-                version in {"1.1", "r2"}
-                and not candidates
+                not candidates
                 and (profiles := correction.correction_profiles(checked, fps, timing.boundaries))
             ):
                 # Keep the two bases with the lowest estimated intervention.

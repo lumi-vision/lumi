@@ -80,7 +80,7 @@ function renderSeekCurve() {
   const modelId = chosenModel()?.id;
   const title = "종합 위험도 (0–100)";
   // B2 calibrates its score to 50 at the detection boundary. APPLE flags scores above 1.
-  const thresholds = { "lumi-partial-b2": 50, "lumi-partial-1-1": 50, "lumi-stft-1-1": 50 };
+  const thresholds = { "lumi-partial-1-1": 50, "lumi-stft-1-1": 50 };
   const threshold = thresholds[modelId];
   const scoreY = (score) => 39 - (38 * score) / 100;
   const guide = graph.querySelector(".curve-threshold");

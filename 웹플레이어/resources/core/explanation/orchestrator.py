@@ -3,7 +3,7 @@
 탐지(CNN·vendor) → 구간마다 근거 수집(키프레임·패턴 측정·Grad-CAM·장면 설명·앞뒤 장면·대사)
 → 불확실 게이트 → 자막(건너뛰기 + 기존 경고). 단계별 진행률을 기록하고, 취소하면 워커 프로세스까지 멈춘다.
 
-- M2: start에 detections(웹 백엔드가 실행한 루미 R1/R2/DL 판정 결과)를 주면 vendor 탐지는 그 입력을 쓰고
+- M2: start에 detections(웹 백엔드가 실행한 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델 판정 결과)를 주면 vendor 탐지는 그 입력을 쓰고
   엔진을 다시 돌리지 않는다. 엔진 버전과 입력 해시가 모델 버전(= 캐시 키)에 들어가므로 버전이 다르면 다른 작업이다.
 
 - 탐지 실패는 작업 실패다(탐지는 강제). 근거 수집·자막 실패는 그 항목을 null로 두고 SegmentRecord.errors에 사유를 남긴다.
@@ -360,7 +360,7 @@ class PipelineOrchestrator:
                     model_id: str | None = None) -> dict[str, Any]:
         """작업을 시작한다. detections가 있으면 vendor 엔진을 실행하지 않고 그 판정 구간을 설명한다.
 
-        detections 없이 model_id(루미 R1·R2·DL)를 주면 작업 안에서 core.engine 결과로 detections를 만든다(명세 12 P3,
+        detections 없이 model_id(규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델)를 주면 작업 안에서 core.engine 결과로 detections를 만든다(명세 12 P3,
         engine_detections가 연결돼 있어야 한다). 둘 다 없으면 내장 A1 엔진(PySide6 개발용)이다.
         """
         if self.closed:

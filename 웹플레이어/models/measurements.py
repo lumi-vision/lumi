@@ -7,9 +7,10 @@ import sys
 from dataclasses import asdict
 
 
-def intervals(result, boundaries=None):
+def intervals(result, boundaries=None, *, offset=0.0):
+    """Translate frame-relative spans to the media clock used by the player."""
     def seconds(index):
-        return index / result.fps if boundaries is None else boundaries[index] - boundaries[0]
+        return offset + (index / result.fps if boundaries is None else boundaries[index] - boundaries[0])
 
     # B2's end frame is inclusive, while the player uses an exclusive end time.
     return [
@@ -23,20 +24,15 @@ def intervals(result, boundaries=None):
 MEASUREMENTS_FILE = "lumi-measurements.json"
 MEASUREMENTS_FORMAT = "lumi-measurements/1"
 ENGINES = {  # apps/web_player/backend/contracts.py B2_VERSIONS와 같은 대응
-    "1.0": {
-        "model_id": "lumi-partial-b2",
-        "name": "lumi-1.0",
-        "upstream": "lumi-vision/lumi-lab-rockrovks@8f70d41 Partial/B2 (colab/lumi10)",
-    },
     "r2": {
         "model_id": "lumi-stft-1-1",
         "name": "lumi-r2",
-        "upstream": "루미 R2 · 시간 규칙 + 정적·동적 공간 패턴 STFT",
+        "upstream": "규칙 기반 탐지 모델 · 시간 규칙 + 공간 패턴 STFT",
     },
     "1.1": {
         "model_id": "lumi-partial-1-1",
         "name": "lumi-1.1",
-        "upstream": "루미 DL · 시간 규칙 + RegNet 공간 패턴",
+        "upstream": "딥러닝 기반 탐지 모델 · 시간 규칙 + RegNet 공간 패턴",
     },
 }
 PATTERN_TYPES = ("정적 공간 패턴", "동적 공간 패턴", "공간 패턴")
@@ -63,10 +59,11 @@ def column_types(name):
 def engine_version(source, settings):
     """Fingerprint the engine source and run settings for a reproducible analysis record."""
     digest = hashlib.sha256()
-    for item in sorted(source.rglob("*.py")):
-        digest.update(item.relative_to(source).as_posix().encode() + b"\0")
-        # Hash LF text so Windows and Linux checkouts of the same engine agree.
-        digest.update(hashlib.sha256(item.read_bytes().replace(b"\r\n", b"\n")).digest())
+    for folder in (source, source.parent / "lumi_common"):
+        for item in sorted(folder.rglob("*.py")):
+            digest.update(item.relative_to(source.parent).as_posix().encode() + b"\0")
+            # Windows and Linux checkouts must yield the same fingerprint.
+            digest.update(hashlib.sha256(item.read_bytes().replace(b"\r\n", b"\n")).digest())
     weights = source / "pattern_regnet.pt"
     if weights.is_file():
         digest.update(hashlib.sha256(weights.read_bytes()).digest())
@@ -86,7 +83,7 @@ def measurement_values(values):
     return [str(value) for value in values.tolist()]
 
 
-def frame_measurements(result, checked):
+def frame_measurements(result, checked, *, offset=0.0):
     """Copy `frame_metrics_df` column by column; times become integer ms."""
     import numpy as np
 
@@ -97,7 +94,7 @@ def frame_measurements(result, checked):
         if values.shape != (result.total_frames,):
             raise ValueError(f"프레임 측정 {name} 열의 길이가 프레임 수와 다릅니다.")
         if name == "timestamp_ms":
-            frame_ms = np.rint(values.astype(np.float64)).astype(np.int64)
+            frame_ms = np.rint(values.astype(np.float64) + offset * 1000).astype(np.int64)
             if frame_ms[0] < 0 or np.any(np.diff(frame_ms) <= 0):
                 raise ValueError("프레임 시각이 0 이상으로 증가하지 않습니다.")
             columns = {"frame_ms": frame_ms.tolist(), **columns}
@@ -159,17 +156,17 @@ def mask_summaries(result, spans):
     return summaries
 
 
-def measurement_record(result, version, options, source, supported, checked, boundaries=None):
+def measurement_record(result, version, options, source, supported, checked, boundaries=None, *, offset=0.0):
     engine = ENGINES[version]
     settings = {key: asdict(options[key]) for key in ("viewing", "pse", "mask_config")}
     threshold = getattr(result.frame_metrics_df, "attrs", {}).get("pattern_score_min")
     if threshold is not None:
         settings["pse"]["pattern_score_min"] = float(threshold)
-    measurements, unmeasured = frame_measurements(result, checked)
+    measurements, unmeasured = frame_measurements(result, checked, offset=offset)
     masks = mask_summaries(result, [(item.start_frame, item.end_frame + 1) for item in result.intervals])
     segments = []
     # Same time axis as the player's danger_segments (1.1 reads variable frame times from `boundaries`).
-    for index, (item, segment) in enumerate(zip(result.intervals, intervals(result, boundaries))):
+    for index, (item, segment) in enumerate(zip(result.intervals, intervals(result, boundaries, offset=offset))):
         peak_risk = {
             "calibrated": item.peak_risk_calibrated,
             "ppr_pct": item.peak_risk_ppr_pct,
@@ -214,9 +211,9 @@ def measurement_record(result, version, options, source, supported, checked, bou
     }
 
 
-def export_measurements(result, path, version, options, source, supported, checked, boundaries=None):
+def export_measurements(result, path, version, options, source, supported, checked, boundaries=None, *, offset=0.0):
     try:
-        record = measurement_record(result, version, options, source, supported, checked, boundaries)
+        record = measurement_record(result, version, options, source, supported, checked, boundaries, offset=offset)
         text = json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     except Exception as exc:  # 측정 저장 실패가 탐지·보정을 멈추지 않게 한다.
         error = f"{type(exc).__name__}: {exc}"[:500]

@@ -46,7 +46,7 @@ function updateHazardOptions(model) {
   allHazards.disabled = !model?.runnable;
   const groups = new Map(hazardGroups(model).map((group) => [group.label, group]));
   for (const input of hazardOptions.querySelectorAll("input")) {
-    input.checked = (groups.get(input.value)?.own || []).every((type) => selected.includes(type));
+    input.checked = (groups.get(input.value)?.types || []).every((type) => selected.includes(type));
     input.disabled = !model?.runnable;
   }
 }
@@ -131,17 +131,18 @@ function renderModels() {
 
 function bindAnalysisControls(switchView) {
   allHazards.addEventListener("change", () => {
+    state.selectedJobId = null;
     state.hazardSelection.set(state.modelId, new Set(allHazards.checked ? supportedHazardTypes() : []));
     switchView("original");
   });
   hazardOptions.addEventListener("change", ({ target }) => {
     if (target.name !== "analysis-hazard") return;
-    // The request keeps engine types: a checked option selects every engine type it shows.
-    const groups = new Map(hazardGroups().map((group) => [group.label, group]));
-    const choice = new Set();
-    for (const input of hazardOptions.querySelectorAll("input")) {
-      if (input.checked) for (const type of groups.get(input.value)?.types || []) choice.add(type);
-    }
+    const selected = new Set(
+      Array.from(hazardOptions.querySelectorAll("input:checked"), (input) => input.value),
+    );
+    const table = hazardDisplayTable(state.config, chosenModel());
+    const choice = new Set(hazardScope(supportedHazardTypes(), table, selected));
+    state.selectedJobId = null;
     state.hazardSelection.set(state.modelId, choice);
     switchView("original");
   });

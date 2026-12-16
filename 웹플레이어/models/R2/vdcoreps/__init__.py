@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+# The standalone CLI and bundled engine can start inside a model subfolder.
+if not __package__.startswith("models."):
+    import sys
+    from pathlib import Path
+    package_root = str(Path(__file__).resolve().parents[3])
+    if package_root not in sys.path:
+        sys.path.insert(0, package_root)
+
 from .config import (
     ALL_HAZARD_LABELS,
     FPSWindowSpec,
@@ -34,8 +42,8 @@ from .metrics import (
     compute_ppr_and_calibrated_series,
     compute_vfm_weibull_series,
 )
-from .photometry import PhotometricConverter, resolve_device
-from .caption_ops import (
+from models.lumi_common.photometry import PhotometricConverter, resolve_device
+from models.lumi_common.caption_ops import (
     CachedCaptionSprite,
     DEFAULT_CAPTION_HEIGHT_RATIO,
     DEFAULT_CAPTION_JOINER,
@@ -76,8 +84,8 @@ from .spatial_mask import (
     separable_max_min_2d,
 )
 from .spatial_stft import STFTMichelsonPatternDetector
-from .temporal import TemporalTransitionEngine
-from .temporal_mask import (
+from models.lumi_common.temporal import TemporalTransitionEngine
+from models.lumi_common.temporal_mask import (
     PartialTemporalTransitionEngine,
     build_flash_boolean_mask,
     build_iris_extended_mask,

@@ -9,7 +9,7 @@ from typing import Sequence
 import numpy as np
 import torch
 
-from .config import FPSWindowSpec, PSEConfig, TransitionEvent
+from .config import FPSWindowSpec, TemporalConfig, TransitionEvent
 
 
 @dataclass(slots=True)
@@ -156,7 +156,7 @@ class _FrameRefItem:
 class TemporalTransitionEngine:
     """Multi-step (<=66.8 ms), sync-aware (<=20 ms) luminance & red transition tracker."""
 
-    def __init__(self, fps_spec: FPSWindowSpec, pse: PSEConfig = PSEConfig()) -> None:
+    def __init__(self, fps_spec: FPSWindowSpec, pse: TemporalConfig = TemporalConfig()) -> None:
         self.fps_spec = fps_spec
         self.pse = pse
         self._refs: deque[_FrameRefItem] = deque()  # update() expires references by their actual presentation time
@@ -468,7 +468,7 @@ def build_iris_extended_mask(
     events: Sequence[TransitionEvent],
     counts_1s: np.ndarray,
     fps_spec: FPSWindowSpec,
-    pse: PSEConfig,
+    pse: TemporalConfig,
     boundaries=None,
 ) -> np.ndarray:
     """EA IRIS 5-second extended flash detector (4..6 transitions/s for >=4.0s within 5.0s)."""
@@ -511,3 +511,15 @@ def build_iris_extended_mask(
                 span_start = start_win_idx
             mask[span_start : end_idx + 1] = True
     return mask
+
+
+def flash_scene_masks(luminance, scene, selected):
+    """Keep overlap in the requested category when a combined label is out of scope."""
+    from .config import LABEL_INTERSECTION, LABEL_LUM_FLASH, LABEL_SCENE_TRANSITION
+
+    combined = LABEL_INTERSECTION in selected
+    return {
+        LABEL_LUM_FLASH: luminance & ~scene if combined else luminance.copy(),
+        LABEL_SCENE_TRANSITION: scene & ~luminance if combined else scene.copy(),
+        LABEL_INTERSECTION: luminance & scene,
+    }

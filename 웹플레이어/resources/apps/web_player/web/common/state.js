@@ -4,6 +4,7 @@ const state = {
   videos: [],
   models: [],
   jobs: [],
+  selectedJobId: null,
   config: {},
   current: null,
   modelId: "",

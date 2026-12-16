@@ -37,6 +37,8 @@ export function stopLive(message = "") {
     setWindowCapture(false);
     if (document.fullscreenElement === byId("youtube-frame")) document.exitFullscreen().catch(() => {});
     clearTimeout(old.watchdog);
+    old.listeners?.abort();
+    clearInterval(old.healthCheck);
     if (old.callback !== undefined) old.source.cancelVideoFrameCallback(old.callback);
     old.source.srcObject = null;
     old.stream?.getTracks().forEach((track) => track.stop());
@@ -63,7 +65,9 @@ function renderFrames(current, track) {
   const { source, output } = current;
   let detector = new LiveDetector();
   const preview = output.getContext("2d", { alpha: false });
-  const frame = surface(1, 1, true);
+  // Keep the full-resolution snapshot on the accelerated path. Only the
+  // much smaller analysis surfaces need CPU readback on every frame.
+  const frame = surface(1, 1);
   const sample = surface(width, height, true);
   const spatial = surface(patternWidth, patternHeight, true);
   let pattern;
@@ -80,13 +84,38 @@ function renderFrames(current, track) {
     preview.clearRect(0, 0, output.width, output.height);
     status("새 화면을 기다리는 중입니다. 영상의 재생 상태를 확인하세요.");
   }
-  track.onmute = stalled;
-  track.onunmute = () => {
-    if (session === current) {
-      clearTimeout(current.watchdog);
-      current.watchdog = setTimeout(checkStill, 100);
+  // A backgrounded viewer may miss its pending callback. Re-arm only that callback
+  // on return; a still image must not be counted as another flash or a new frame.
+  current.listeners = new AbortController();
+  const listener = { signal: current.listeners.signal };
+  function requestNext() {
+    if (current.callback !== undefined) source.cancelVideoFrameCallback(current.callback);
+    current.callback = source.requestVideoFrameCallback(draw);
+  }
+  function resume() {
+    if (session !== current || document.hidden || track.muted || track.readyState !== "live") return;
+    requestNext();
+    clearTimeout(current.watchdog);
+    if (performance.now() - lastVideoFrame > 650) {
+      measuredAt = performance.now();
+      frames = fps = 0;
     }
-  };
+    current.watchdog = setTimeout(checkStill, 100);
+  }
+  document.addEventListener("visibilitychange", resume, listener);
+  window.addEventListener("focus", resume, listener);
+  // Some WebViews restore the page without visibility or focus events. If the
+  // callback went missing, resubscribe without analyzing the same frame as new.
+  current.healthCheck = setInterval(() => {
+    if (session !== current || document.hidden || track.muted || track.readyState !== "live") return;
+    if (performance.now() - lastVideoFrame < 2000) return;
+    requestNext();
+    measuredAt = performance.now();
+    frames = fps = 0;
+    status("새 화면 대기 중 · 영상이 멈췄다면 원본 탭이나 창에서 재생 상태를 확인하세요.");
+  }, 1500);
+  track.onmute = stalled;
+  track.onunmute = resume;
   // A completely still tab can stop sending video frames. Recheck duration on the
   // same image without counting duplicate flashes or inflating measured frame rate.
   let lastVideoFrame = performance.now();
@@ -167,8 +196,7 @@ function renderFrames(current, track) {
       stopLive("화면을 처리할 수 없어 공유를 종료했습니다.");
     }
   }
-  current.watchdog = setTimeout(checkStill, 100);
-  current.callback = source.requestVideoFrameCallback(draw);
+  resume();
 }
 
 export async function startLive() {

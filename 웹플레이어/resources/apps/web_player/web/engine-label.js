@@ -18,7 +18,9 @@ function engineLabel(model) {
 function uncheckedHazardTypes(model, config) {
   const all = config?.hazard_types, supported = config?.lumi_hazard_types?.[model?.id];
   if (!isLumiEngine(model) || !Array.isArray(all) || !Array.isArray(supported)) return [];
-  return all.filter(type => !supported.includes(type));
+  const table = hazardDisplayTable(config, model);
+  const checked = new Set(displayHazardTypes(supported, table));
+  return displayHazardTypes(all, table).filter(type => !checked.has(type));
 }
 
 function jobTitle(job, model) {
@@ -53,12 +55,12 @@ function resultStatus(job, model, config) {
   const title = !model ? "" : !isLumiEngine(model)
     ? "판정 권한이 없는 실험 모델의 결과예요. 장면 설명을 만들지 않아요."
     : [checked.length ? "검사한 유형: " + show(checked).join(" · ") : "",
-       unchecked.length ? model.name + (model.id === "lumi-stft-1-1" ? "는 " : "은 ") + unchecked.join(", ") + " 유형을 검사하지 않아요." : ""]
+       unchecked.length ? model.name + "은 " + unchecked.join(", ") + " 유형을 검사하지 않아요." : ""]
       .filter(Boolean).join("\n");
   return {text: [engineLabel(model), scope, outcome, skipped].filter(Boolean).join(" · "), title};
 }
 
-// Prefix of the risk timeline labels ("루미 R1 원본 위험 구간 3개"); experimental results get none.
+// Prefix of the risk timeline labels ("규칙 기반 탐지 모델 원본 위험 구간 3개"); experimental results get none.
 function dangerViewPrefix(model) {
   return isLumiEngine(model) ? model.name + " " : "";
 }

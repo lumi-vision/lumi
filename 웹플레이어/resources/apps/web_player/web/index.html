@@ -15,13 +15,13 @@
     />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/touch-icon.png" />
     <script src="/assets/theme.js?v=6e13f29b8c748ad8"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=1f680d5b0cf5107b" />
-    <script defer src="/assets/hazard-display.js?v=a4156cc5e603936c"></script>
+    <link rel="stylesheet" href="/assets/styles.css?v=4a20940a8c9c4e05" />
+    <script defer src="/assets/hazard-display.js?v=7abcbc7a191dceef"></script>
     <script defer src="/assets/danger-skip.js?v=50d345cec04484be"></script>
-    <script defer src="/assets/engine-label.js?v=d97927e4f93c387f"></script>
+    <script defer src="/assets/engine-label.js?v=eccdf592023ac462"></script>
     <script defer src="/assets/job-progress.js?v=ea61d07e40d219c9"></script>
     <script defer src="/assets/chat-reply.js?v=62e81358f13dddeb"></script>
-    <script type="module" src="/assets/app.js?v=fcf719fe7243189e"></script>
+    <script type="module" src="/assets/app.js?v=6fc9d4106115e7e8"></script>
   </head>
   <body>
     <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -359,7 +359,6 @@
                       </fieldset>
                     </section>
                     <p class="analyze-hint" id="analyze-hint" hidden></p>
-                    <p class="ai-notice" id="ai-notice" hidden></p>
                   </div>
                   <button
                     type="button"
@@ -448,6 +447,9 @@
                   <p id="chat-intro">위험 유형이나 재생 중인 구간의 판정 근거를 물어보세요.</p>
                 </div>
                 <form id="chat-form" class="chat-form">
+                  <select id="chat-model" class="text-input" aria-label="답변에 사용할 분석 모델" hidden>
+                    <option value="" disabled selected>답변에 사용할 분석 모델을 선택해 주세요</option>
+                  </select>
                   <div class="chat-input-row">
                     <input
                       id="chat-question"
@@ -502,7 +504,7 @@
         <p role="alert" id="youtube-error" hidden></p>
         <p class="youtube-note" id="youtube-note" role="status"></p>
         <a id="youtube-new-tab" target="_blank" rel="noopener noreferrer" hidden>YouTube 새 탭에서 열기 ↗</a>
-        <button class="button primary full" id="link-submit" type="submit">가져와서 R2로 분석·보정</button>
+        <button class="button primary full" id="link-submit" type="submit">규칙 기반 탐지 모델로 분석·보정</button>
       </form>
     </dialog>
     <div class="toast-stack" id="toasts" role="status" aria-live="polite"></div>

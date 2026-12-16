@@ -29,9 +29,6 @@ async function boot() {
       ? "ready"
       : "waiting";
     $("connection-detail").textContent = "웹플레이어";
-    const notice = $("ai-notice");
-    notice.textContent = state.config.explanation_notice || "";
-    notice.hidden = !state.config.explanation_notice;
     renderModels();
     renderLibrary();
     let saved;
@@ -63,7 +60,7 @@ async function importForR2({ file, video }) {
   renderModels();
   renderJobs();
   if ($("menu-analyze").disabled) {
-    toast("영상을 저장했습니다. R2 처리 내역과 연결 상태를 확인해 주세요.", true);
+    toast("영상을 저장했습니다. 규칙 기반 탐지 모델 처리 내역과 연결 상태를 확인해 주세요.", true);
     return;
   }
   await startAnalysis();

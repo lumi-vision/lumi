@@ -21,7 +21,6 @@ from apps.web_player.backend import (
 )
 from apps.web_player.backend.contracts import (
     HAZARD_TYPES,
-    ROI_MODEL,
     RUNNER_HAZARD_TYPES,
     RUNNER_MODELS,
     JobRequest,
@@ -56,7 +55,7 @@ def create_app(data_dir=None):
     engine_cache = lumi_engine.EngineCache(os.getenv("LUMI_ENGINE_CACHE_DIR") or data / "engine-cache")
     store = Store(data / "lumi.sqlite3")
     pipelines = PipelineLink(store)
-    library = MediaLibrary(data, store)
+    library = MediaLibrary(data, store, engine_cache)
     worker = JobWorker(library, pipelines, engine_cache)
 
     @asynccontextmanager
@@ -81,9 +80,20 @@ def create_app(data_dir=None):
         """A job as the API sends it: the stored record plus its progress tracks (`job_progress`)."""
         if job.get("model_id") in RUNNER_MODELS:
             job = dict(job)
-            for field in ("stage", "error", "pipeline_error"):
+            for field in ("stage", "error", "pipeline_stage", "pipeline_error"):
                 if isinstance(job.get(field), str):
-                    job[field] = job[field].replace("루미 1.0", "루미 R1").replace("루미 1.1", "루미 DL")
+                    job[field] = hazard_display.user_text(job[field], job["model_id"])
+            # Keep raw types and IDs for matching. Saved display strings can predate the current terminology.
+            result = job.get("result")
+            if isinstance(result, dict):
+                job["result"] = dict(result)
+                for field in ("danger_segments", "processed_danger_segments"):
+                    if isinstance(result.get(field), list):
+                        job["result"][field] = [
+                            {**seg, **{k: hazard_display.user_text(seg[k], job["model_id"])
+                                      for k in ("reason", "scene") if k in seg}}
+                            for seg in result[field]
+                        ]
         expected = pipelines.applies(job) and bool(b2_runtime.local_python())
         return {**job, "phases": job_phases(job, expected)}
 
@@ -96,7 +106,7 @@ def create_app(data_dir=None):
         # explanation_notice: what the explanation pipeline sends to an outside AI service, or None.
         return {
             "explanation_notice": await pipelines.explanation_notice(),
-            "inference_configured": bool(os.getenv("COLAB_API_URL") or b2_runtime.local_python()),
+            "inference_configured": b2_runtime.available(),
             "subtitles_configured": bool(os.getenv("SUBTITLE_HANDLER") or os.getenv("SUBTITLE_MCP_URL")),
             "subtitle_language": "und"
             if os.getenv("SUBTITLE_HANDLER") == "apps.web_player.subtitle_mcp.lecture_stt:transcribe"
@@ -195,15 +205,7 @@ def create_app(data_dir=None):
 
     @app.get("/api/models")
     async def models():
-        configured = bool(os.getenv("COLAB_API_URL"))
-        custom = bool(os.getenv("COLAB_CUSTOM_READY"))
-        items = store.all("models")
-        for item in items:
-            item["runnable"] = configured and (item["format"] == "onnx" or custom)
-        if configured:
-            items.append({**ROI_MODEL, "runnable": True})
-        builtins = [{**entry, "runnable": b2_runtime.available()} for entry in RUNNER_MODELS.values()]
-        return [*builtins, *items]
+        return [{**entry, "runnable": b2_runtime.available()} for entry in RUNNER_MODELS.values()]
 
     @app.get("/worker-media/{collection}/{item_id}")
     async def worker_media(collection: str, item_id: str, expires: int, sig: str):
@@ -266,7 +268,9 @@ def create_app(data_dir=None):
     @app.get("/api/jobs")
     async def jobs(video_id: str | None = None):
         rows = [job for job in store.all("jobs") if video_id is None or job["video_id"] == video_id]
-        return [public_job(job) for job in rows]
+        # 이전 엔진의 저장 자료는 그대로 두되 현재 모델의 처리 내역과 섞지 않는다.
+        return [public_job(job) for job in rows
+                if job["kind"] != "analysis" or job.get("model_id") in RUNNER_MODELS]
 
     @app.post("/api/jobs", status_code=202)
     async def create_job(body: JobRequest):
@@ -281,17 +285,10 @@ def create_app(data_dir=None):
         if body.analysis_mode == "detect" and (body.kind != "analysis" or body.model_id not in RUNNER_MODELS):
             raise HTTPException(422, "원본만 검사는 내장 루미 판별기에서 선택할 수 있어요.")
         if body.kind == "analysis":
-            if not body.model_id:
-                raise HTTPException(422, "모델을 선택해 주세요.")
-            model = library.analysis_model(body.model_id)
-            if model["id"] in RUNNER_MODELS:
-                if not b2_runtime.available():
-                    raise HTTPException(503, "B2 실행 환경이 아직 연결되지 않았습니다.")
-            else:
-                if not os.getenv("COLAB_API_URL"):
-                    raise HTTPException(503, "모델 실행 서버가 아직 연결되지 않았습니다.")
-                if model["format"] not in {"onnx", "roi"} and not os.getenv("COLAB_CUSTOM_READY"):
-                    raise HTTPException(503, "이 모델의 실행 코드가 아직 연결되지 않았습니다.")
+            if body.model_id not in RUNNER_MODELS:
+                raise HTTPException(422, "현재 제공하는 탐지 모델을 선택해 주세요.")
+            if not b2_runtime.available():
+                raise HTTPException(503, "루미 분석 환경이 아직 연결되지 않았습니다.")
         elif not (os.getenv("SUBTITLE_HANDLER") or os.getenv("SUBTITLE_MCP_URL")):
             raise HTTPException(503, "자동 자막 기능이 아직 연결되지 않았습니다.")
         for existing in store.all("jobs"):
@@ -346,7 +343,11 @@ def create_app(data_dir=None):
             raise HTTPException(404, "선택한 재생 화면의 위험 구간을 찾을 수 없습니다.")
         original, segments = match
         # Only the pipeline's saved subtitle (MCP get_segment_evidence); no description is made here (W03).
-        return await pipelines.describe_skip(job, original, segments)
+        caption = await pipelines.describe_skip(job, original, segments)
+        for key in ("reason", "scene"):
+            if key in caption:
+                caption[key] = hazard_display.user_text(caption[key], job["model_id"])
+        return caption
 
     @app.get("/api/results/{job_id}/{filename}")
     async def result_file(job_id: str, filename: str):

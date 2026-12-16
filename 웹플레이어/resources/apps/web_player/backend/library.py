@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from apps.web_player.backend.contracts import ROI_ID, ROI_MODEL, RUNNER_MODELS
 from apps.web_player.backend.db import Store, now
+from core.engine.cache import EngineCache, request_scope
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +45,11 @@ def check_video_stream(path: Path) -> None:
 
 
 class MediaLibrary:
-    def __init__(self, data: Path, store: Store):
+    def __init__(self, data: Path, store: Store, cache: EngineCache | None = None):
         self.data = data
         self.store = store
+        self.cache = cache or EngineCache(data / "engine-cache")
+        self._delete_lock = asyncio.Lock()
         secret_path = data / ".signing-key"
         if not secret_path.exists():
             secret_path.write_text(secrets.token_hex(32), encoding="utf-8")
@@ -121,11 +124,61 @@ class MediaLibrary:
         await self.remove_saved_files(items, jobs, active, pipelines)
         return len(items)
 
+    def _cache_references(self, items, jobs):
+        """동일 영상의 다른 등록본, 모델, 검사 모드와 유형별로 유지할 결과를 구분한다."""
+        targets = {item["id"] for item in items}
+        affected = targets | {j["video_id"] for j in jobs if j["kind"] == "analysis"}
+        if not affected or not self.cache.directory.is_dir():
+            return None
+        videos = self.store.all("videos")
+        sizes = {item.get("size") for item in videos if item["id"] in affected}
+        digests = {}
+        for item in videos:
+            if item.get("size") not in sizes:
+                continue
+            path = self.asset_path("videos", item)
+            if path.is_file():
+                digests[item["id"]] = self.cache.memo.sha256(path)
+        removed = {sha for vid, sha in digests.items() if vid in targets}
+        removed.difference_update(sha for vid, sha in digests.items() if vid not in targets)
+        return digests, removed
+
     async def remove_saved_files(self, items, jobs, active, pipelines):
+        async with self._delete_lock:
+            await self._remove(items, jobs, active, pipelines)
+
+    async def _remove(self, items, jobs, active, pipelines):
         if any(job["status"] in ("queued", "running") or job["id"] in active for job in jobs):
             raise HTTPException(409, "진행 중인 분석이나 자막 생성이 끝난 뒤 삭제해 주세요.")
         for job in jobs:  # an explanation still being prepared must not write into the removed folder (M3)
             await pipelines.stop(job["id"])
+        try:
+            refs = await asyncio.to_thread(self._cache_references, items, jobs)
+            async with self.cache.entries_lock.hold():
+                targets = {item["id"] for item in items}
+                deleting = {job["id"] for job in jobs}
+                current = self.store.all("jobs")
+                if any(j["video_id"] in targets and j["id"] not in deleting for j in current):
+                    raise HTTPException(409, "새 분석이 시작되었습니다. 완료 후 삭제해 주세요.")
+                folders = []
+                if refs:
+                    digests, removed = refs
+                    deleted, retained = set(), set()
+                    for job in current:
+                        vid = job["video_id"]
+                        if vid in digests and job["kind"] == "analysis":
+                            group = deleted if job["id"] in deleting else retained
+                            group.add((digests[vid], request_scope(job)))
+                    folders = await asyncio.to_thread(self.cache.released_entries, deleted, retained, removed)
+                    # 해시를 확인하는 사이 새 요청이 생겼다면 삭제 전에 다시 선택하게 한다.
+                    previous = {j["id"] for j in current}
+                    if any(j["video_id"] in digests and j["id"] not in previous for j in self.store.all("jobs")):
+                        raise HTTPException(409, "새 분석이 시작되었습니다. 완료 후 삭제해 주세요.")
+                self._commit_removal(items, jobs, folders)
+        except OSError as error:
+            raise HTTPException(409, "영상 또는 분석 캐시를 사용 중입니다. 잠시 후 다시 시도해 주세요.") from error
+
+    def _commit_removal(self, items, jobs, folders):
         paths = [self.asset_path("videos", item) for item in items]
         paths.extend(self.data / "results" / job["id"] for job in jobs)
         if any(
@@ -136,7 +189,15 @@ class MediaLibrary:
             raise RuntimeError("삭제할 파일의 저장 경로가 올바르지 않습니다.")
         staging = Path(mkdtemp(prefix=".deleted-video-", dir=self.data))
         moved = []
+        cache_stage = None
         try:
+            # 캐시는 다른 드라이브에 있을 수 있어 그 안에서만 임시 이동한다.
+            if folders:
+                cache_stage = Path(mkdtemp(prefix=".deleted-cache-", dir=self.cache.directory))
+                for folder in folders:
+                    staged = cache_stage / folder.name
+                    folder.rename(staged)
+                    moved.append((folder, staged))
             # Rename within the same volume so a busy file cannot leave half a deletion.
             for index, original in enumerate(paths):
                 if original.exists():
@@ -148,11 +209,15 @@ class MediaLibrary:
             for original, staged in reversed(moved):
                 staged.rename(original)
             staging.rmdir()
+            if cache_stage:
+                cache_stage.rmdir()
             if isinstance(error, OSError):
                 raise HTTPException(
                     409, "영상 파일을 사용 중입니다. 재생을 멈춘 뒤 다시 시도해 주세요."
                 ) from error
             raise
+        if cache_stage:
+            shutil.rmtree(cache_stage)
         try:
             shutil.rmtree(staging)
         except OSError:

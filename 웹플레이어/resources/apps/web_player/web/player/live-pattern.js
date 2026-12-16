@@ -1,6 +1,8 @@
 import { columns, rows, linear } from "./live-detector.js";
 import { PatternSpectrum } from "./pattern-spectrum.js";
 
+import { wideStripes } from "./wide-stripes.js";
+
 const tile = 32;
 export const patternWidth = columns * tile;
 export const patternHeight = rows * tile;
@@ -80,6 +82,8 @@ export class LivePatternDetector {
   last = -Infinity;
   since = null;
   lastMotion = -Infinity;
+  broad = new Uint8Array(cells);
+  broadSince = null;
   previous = [];
   mask = new Uint8Array(cells);
   label = "";
@@ -116,10 +120,12 @@ export class LivePatternDetector {
       this.previous = [];
       unchanged = false;
       this.mask.fill(0);
+      this.broadSince = null;
       this.since = null;
       this.lastMotion = -Infinity;
       this.opacity.fill(0);
     }
+    if (!unchanged) this.broad = wideStripes(luminance, columns, rows, tile);
     const hits = unchanged ? this.previous : this.scan();
     this.update(hits, time, elapsed, change);
   }
@@ -141,13 +147,15 @@ export class LivePatternDetector {
       const top = Math.max(0, Math.min(height - tile, Math.round((y + 0.5) * height / rows - tile / 2)));
       for (let x = 0; x < columns; x++) {
         const left = Math.max(0, Math.min(width - tile, Math.round((x + 0.5) * width / columns - tile / 2)));
+        // A coarse response is only accepted where the fine tile has contrast.
+        const fine = this.fine.inspect(luminance, tile * (y * patternWidth + x), patternWidth);
+        if (!this.fine.contrastOK) continue;
+        if (fine) fine.pitch = 1;
         const coarse = this.coarse.inspect(reduced, top * width + left, width);
         if (coarse) coarse.pitch = patternWidth / width;
-        const fine = this.fine.inspect(luminance, tile * (y * patternWidth + x), patternWidth);
-        if (fine) fine.pitch = 1;
         const i = y * columns + x;
         if (fine && (!coarse || coarse.wedge || fine.score > coarse.score)) hits[i] = fine;
-        else if (coarse && this.fine.contrastOK) hits[i] = coarse;
+        else if (coarse) hits[i] = coarse;
       }
     }
     return hits;
@@ -186,7 +194,14 @@ export class LivePatternDetector {
     // A file detector counts the duration of the last frame too. Ramp in
     // before confirmation so 15 frames at 29.97 fps cannot escape untreated.
     const ramp = Math.min(1, Math.max(0, (duration - 350) / 70));
-    this.label = confirmed ? (dynamic ? "동적 공간 패턴" : "정적 공간 패턴") : "";
+    // The supplementary mask has its own persistence clock. Never promote it to an R2 verdict.
+    let covered = 0;
+    for (const value of this.broad) if (value) covered++;
+    if (covered > 0.40 * cells) this.broadSince ??= time;
+    else this.broadSince = null;
+    const age = this.broadSince === null ? 0 : time - this.broadSince;
+    const broadRamp = Math.min(1, Math.max(0, (age - persistence) / 180));
+    this.label = confirmed ? "공간 패턴" : broadRamp ? "넓은 반복 무늬" : "";
     this.active = false;
     for (let i = 0; i < cells; i++) {
       const swing = this.contrast[i] / 200;
@@ -195,7 +210,9 @@ export class LivePatternDetector {
       const margin = (dynamic ? 0.067 : 0.075) - 0.01 * area / cells;
       const slope = Math.max(1, 2.4 / 1.055 * this.energy[i] ** (1 - 1 / 2.4));
       const reduction = 1 - Math.min(1, margin / (slope * Math.max(0.1, swing)));
-      this.opacity[i] = ramp && mask[i] ? ramp * reduction : Math.max(0, this.opacity[i] - Math.max(0, elapsed) / 450);
+      const supplemental = broadRamp * this.broad[i] * 0.0035;
+      const target = Math.max(mask[i] ? ramp * reduction : 0, supplemental);
+      this.opacity[i] = Math.max(target, this.opacity[i] - Math.max(0, elapsed) / 450);
       if (this.opacity[i]) this.active = true;
     }
     this.mask = mask;

@@ -3,7 +3,7 @@
 두 경로가 있다.
 - VendorDetector: hamsungdo에 내장된 A1 엔진(core.explanation.hazard_subtitles.detector.detect_hazards)을 실행한다
   (detections 없이 부른 경우, PySide6 호환). 측정값은 유형별로 model_extra.measurements에 그대로 보관한다.
-- DetectionsInput: 웹 백엔드가 이미 실행한 루미 R1/R2/DL 판정 결과(detections, docs/spec 02 §4)를 그대로 쓴다.
+- DetectionsInput: 웹 백엔드가 이미 실행한 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델 판정 결과(detections, docs/spec 02 §4)를 그대로 쓴다.
   엔진을 다시 돌리지 않는다. model은 그 엔진의 이름·버전이고, 구간 프레임 측정·기준값·시청 조건·위험 지표는
   model_extra에 둔다(frame_measurements, criteria, viewing, peak_risk).
 

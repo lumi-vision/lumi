@@ -18,6 +18,7 @@ from shared.schemas import (
     JobStatusResponse, StartAnalysisResponse,
 )
 from apps.mcp_server.detection import DetectionService, public_models
+from core.engine.catalog import MODELS, mentions_other_engine
 from apps.mcp_server.public import PUBLIC_PATH, create_public_server
 from apps.mcp_server.jobs import JobManager
 from apps.mcp_server.kg_tools import register_kg_tools
@@ -32,7 +33,7 @@ from core.explanation.orchestrator import PipelineOrchestrator
 from core.explanation.qa import answer_pipeline_question, answer_pipeline_video_question, chat_backend
 
 PIPELINE_ERRORS = (ValueError, OSError, VideoProcessingError)
-DEFAULT_MODEL = "lumi-partial-1-1"   # 명세 12 P3: detections 없이 부르면 core.engine 루미 DL
+DEFAULT_MODEL = "lumi-partial-1-1"   # 명세 12 P3: detections 없이 부르면 core.engine 딥러닝 기반 탐지 모델
 DEV_A1_MODEL = "a1-dev"              # 내장 A1 코어(vendor/lumi/vdcorefs): PySide6 개발용, 내부 /mcp에서만
 
 
@@ -147,15 +148,16 @@ def create_servers(settings: Settings | None = None) -> tuple[MCPServer, MCPServ
                                   event_ids: list[str] | None = None,
                                   pipeline_job_id: str | None = None,
                                   segment_id: str | None = None,
-                                  hazard_types: list[str] | None = None) -> dict[str, Any]:
-        """위험 유형 또는 선택한 검출 구간에 대해 기록과 문헌을 조회해 답합니다. pipeline_job_id와 segment_id를 함께 주면 게이트형 파이프라인 구간의 캐시된 근거를 먼저 읽고, 질문에 필요한데 비어 있는 근거만 새로 계산한 뒤 지식그래프·근거 카드·PDF RAG로 답합니다. pipeline_job_id만 주면 그 작업의 실제 구간 기록으로 영상 전체를 집계해 답합니다. 장면을 고르지 않은 유형 설명 질문에는 hazard_types로 먼저 설명할 유형을 줄 수 있습니다. 판정은 바꾸지 않고 안전 여부를 단정하지 않습니다."""
+                                  hazard_types: list[str] | None = None,
+                                  model_id: str | None = None) -> dict[str, Any]:
+        """유형 질문에는 model_id가 필요합니다. 위험 유형 또는 선택한 검출 구간에 대해 기록과 문헌을 조회해 답합니다. pipeline_job_id와 segment_id를 함께 주면 게이트형 파이프라인 구간의 캐시된 근거를 먼저 읽고, 질문에 필요한데 비어 있는 근거만 새로 계산한 뒤 지식그래프·근거 카드·PDF RAG로 답합니다. pipeline_job_id만 주면 그 작업의 실제 구간 기록으로 영상 전체를 집계해 답합니다. 장면을 고르지 않은 유형 설명 질문에는 hazard_types로 먼저 설명할 유형을 줄 수 있습니다. 판정은 바꾸지 않고 안전 여부를 단정하지 않습니다."""
         # 보이는 문장만 표시 유형으로 바꾼다(교집합 → 휘도 플래시 + 빠른 장면 전환, 정적·동적 → 공간 패턴).
         answer = await _hazard_answer(question, job_id, event_id, previous_topic, event_ids, pipeline_job_id,
-                                      segment_id, hazard_types)
+                                      segment_id, hazard_types, model_id)
         return shown_answer(answer, answer_engine(answer))
 
     async def _hazard_answer(question, job_id, event_id, previous_topic, event_ids, pipeline_job_id, segment_id,
-                             hazard_types):
+                             hazard_types, model_id):
         try:
             if pipeline_job_id is not None or segment_id is not None:
                 if not pipeline_job_id:
@@ -171,8 +173,16 @@ def create_servers(settings: Settings | None = None) -> tuple[MCPServer, MCPServ
                 return await answer_question(hazard_subtitles, question, job_id, event_id, previous_topic, event_ids,
                                              hazard_types)
             # 유형 설명 질문: 답변 생성은 파이프라인과 같은 생성기·한도(M7, OpenAI는 이 서버만 부른다)
-            return await answer_question(chat_backend(pipeline, hazard_subtitles), question, None, None,
-                                         previous_topic, None, hazard_types)
+            from core.explanation.hazard_subtitles.chat import clarify_answer
+            model = MODELS.get(model_id)
+            if model is None:
+                return clarify_answer("먼저 분석 모델을 선택해 주세요.", False)
+            if mentions_other_engine(question, model.engine):
+                reply = clarify_answer(f"현재 선택한 {model.name}의 기준만 설명할 수 있어요.", False)
+            else:
+                reply = await answer_question(chat_backend(pipeline, hazard_subtitles), question, None, None,
+                                              previous_topic, None, hazard_types, engine=model.engine)
+            return {**reply, "engine_name": model.engine}
         except (ValueError, OSError) as exc:
             raise ToolError(str(exc)) from exc
 
@@ -227,7 +237,7 @@ def create_servers(settings: Settings | None = None) -> tuple[MCPServer, MCPServ
 
     @mcp.tool()
     async def list_models() -> dict[str, Any]:
-        """판정 권한이 있는 루미 모델(규칙 엔진 루미 R1·R2·DL)과 각 모델이 검사하는 위험 유형을 조회합니다. 실험 모델은 없습니다."""
+        """판정 권한이 있는 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델과 각 모델이 검사하는 위험 유형을 조회합니다. 실험 모델은 없습니다."""
         return {"models": public_models()}
 
     @mcp.tool()
@@ -258,7 +268,7 @@ def create_servers(settings: Settings | None = None) -> tuple[MCPServer, MCPServ
     @mcp.tool()
     async def start_pipeline_analysis(video_path: str, model_id: str | None = None, retry_failed: bool = False,
                                       detections: Detections | None = None) -> dict[str, Any]:
-        """게이트형 파이프라인(탐지→근거 수집→불확실 게이트→건너뛰기·경고 자막)을 시작합니다. detections(이미 실행한 루미 R1/R2/DL 판정 결과: 엔진 버전·구간(ms)·프레임 측정·기준값)를 주면 엔진을 다시 돌리지 않고 그 구간을 설명합니다. detections가 없으면 model_id(기본 lumi-partial-1-1)의 core.engine 결과(웹과 같은 엔진 결과 캐시)로 설명합니다. 같은 영상·판정 입력·모델·설정이면 캐시를 씁니다."""
+        """게이트형 파이프라인(탐지→근거 수집→불확실 게이트→건너뛰기·경고 자막)을 시작합니다. detections(이미 실행한 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델 판정 결과: 엔진 버전·구간(ms)·프레임 측정·기준값)를 주면 엔진을 다시 돌리지 않고 그 구간을 설명합니다. detections가 없으면 model_id(기본 lumi-partial-1-1)의 core.engine 결과(웹과 같은 엔진 결과 캐시)로 설명합니다. 같은 영상·판정 입력·모델·설정이면 캐시를 씁니다."""
         try:
             if model_id == DEV_A1_MODEL:
                 if detections is not None:
@@ -346,10 +356,10 @@ def create_servers(settings: Settings | None = None) -> tuple[MCPServer, MCPServ
             raise ToolError(str(exc)) from exc
 
     async def public_ask(question: str, *, previous_topic: str | None, pipeline_job_id: str | None,
-                         segment_id: str | None, hazard_types: list[str] | None) -> dict[str, Any]:
+                         segment_id: str | None, hazard_types: list[str] | None, model_id=None) -> dict[str, Any]:
         """공개 질의응답: 옛 위험 자막 작업(job_id·event_id)은 받지 않는다."""
         answer = await _hazard_answer(question, None, None, previous_topic, None, pipeline_job_id, segment_id,
-                                      hazard_types)
+                                      hazard_types, model_id)
         return shown_answer(answer, answer_engine(answer))
 
     public = create_public_server(detection, pipeline, public_ask)

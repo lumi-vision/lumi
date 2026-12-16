@@ -162,6 +162,7 @@ function renderJobs() {
         rememberModel(job.model_id);
         if (supportsAnalysisModes()) setAnalysisMode(jobAnalysisMode(job));
         state.hazardSelection.set(state.modelId, new Set(recordedHazardTypes(job)));
+        state.selectedJobId = job.id;
         renderModels();
         switchView(canShowResult(chosenResult()) ? "result" : "original");
       };
@@ -198,6 +199,9 @@ async function refreshJobs(openingModel = null) {
     const jobs = await api("/api/jobs?video_id=" + encodeURIComponent(id));
     if (version !== state.version) return;
     state.jobs = jobs;
+    if (state.selectedJobId && !jobs.some((job) => job.id === state.selectedJobId && !job.history_hidden)) {
+      state.selectedJobId = null;
+    }
     if (!state.preferredModel && openingModel === state.modelId) {
       const saved = jobs.find(
         (job) =>

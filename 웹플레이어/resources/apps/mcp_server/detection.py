@@ -40,7 +40,7 @@ def display_names(types: list[str], engine: str | None = None) -> dict[str, str]
 
 
 def public_models() -> list[dict[str, Any]]:
-    """판정 권한이 있는 모델만(규칙 엔진 R1·R2·DL). 실험 모델은 내놓지 않는다."""
+    """판정 권한이 있는 모델만(규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델). 실험 모델은 내놓지 않는다."""
     return [{"model_id": model.model_id, "name": model.name, "engine": model.engine,
              "hazard_types": list(model.hazard_types), "display": display_names(list(model.hazard_types), model.engine),
              "analysis_modes": list(lumi_engine.ANALYSIS_MODES), "decision_authority": model.decision_authority}
@@ -50,7 +50,7 @@ def public_models() -> list[dict[str, Any]]:
 def judged_model(model_id: str):
     model = lumi_engine.model_info(model_id)
     if not model.decision_authority:
-        raise ValueError("판정 권한이 있는 루미 모델(루미 R1·R2·DL)만 쓸 수 있어요.")
+        raise ValueError("판정 권한이 있는 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델만 쓸 수 있어요.")
     return model
 
 
@@ -214,7 +214,7 @@ class DetectionService:
 def detection_result(result: lumi_engine.EngineResult) -> dict[str, Any]:
     """EngineResult → 검출 결과(구간은 정수 ms, [start, end)). 보정본은 이 작업 폴더의 파일이다."""
     engine = result.engine
-    detections = result.detections()   # 판정 권한이 있는 R1·R2·DL은 측정 기록을 남긴다(없으면 실패로 기록)
+    detections = result.detections()   # 판정 권한이 있는 규칙 기반 탐지 모델과 딥러닝 기반 탐지 모델은 측정 기록을 남긴다(없으면 실패로 기록)
     name = engine.get("name")
     segments = [{**{key: item[key] for key in ("start_ms", "end_ms", "hazard_type")},
                  "display": shown_name(item["hazard_type"], name)} for item in detections["segments"]]

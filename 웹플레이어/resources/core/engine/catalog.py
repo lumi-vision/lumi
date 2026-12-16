@@ -1,7 +1,5 @@
-"""루미 엔진 모델 목록(명세 12 §2.1 `list_models`).
-
-웹의 `server/contracts.py`(B2_VERSIONS 등)와 같은 값이어야 한다. 웹 테스트가 둘이 같은지 확인한다.
-"""
+"""플레이어와 MCP 서버가 함께 쓰는 탐지 모델 목록."""
+import re
 from dataclasses import dataclass
 
 HAZARD_TYPES = (
@@ -18,18 +16,36 @@ class ModelInfo:
     engine: str               # 엔진 이름(02 §4 detections.engine.name)
     runner_version: str      # runner/b2_video.py에 넘기는 버전
     hazard_types: tuple[str, ...]
-    decision_authority: bool  # 판정 권한: R1·R2·DL 모두 판정 결과를 설명 서버에 전달한다.
+    decision_authority: bool  # 판정 권한: 규칙 기반·딥러닝 기반 모두 판정 결과를 설명 서버에 전달한다.
 
 
+R2_ID = "lumi-stft-1-1"
+DL_ID = "lumi-partial-1-1"
 MODELS = {model.model_id: model for model in (
-    ModelInfo("lumi-partial-b2", "루미 R1", "lumi-1.0", "1.0", HAZARD_TYPES[:7], True),
-    ModelInfo("lumi-stft-1-1", "루미 R2", "lumi-r2", "r2", HAZARD_TYPES[:8], True),
-    ModelInfo("lumi-partial-1-1", "루미 DL", "lumi-1.1", "1.1", (*HAZARD_TYPES[:6], "공간 패턴"), True),
+    ModelInfo(R2_ID, "규칙 기반 탐지 모델", "lumi-r2", "r2", HAZARD_TYPES[:8], True),
+    ModelInfo(DL_ID, "딥러닝 기반 탐지 모델", "lumi-1.1", "1.1", (*HAZARD_TYPES[:6], "공간 패턴"), True),
 )}
 
 
+ENGINE_LABELS = {model.engine: model.name for model in MODELS.values()}
+
+
+# Explicit model names only. Values such as 1.1 seconds are measurements.
+_ENGINE_MENTIONS = {
+    "lumi-r2": re.compile(r"(?<![a-z0-9])(?:r2|lumi-r2)(?![a-z0-9])|규칙\s*기반(?:\s*탐지)?\s*모델", re.I),
+    "lumi-1.1": re.compile(r"(?<![a-z0-9])dl(?![a-z0-9])|딥러닝\s*기반(?:\s*탐지)?\s*모델|(?:루미|lumi)[ -]*1\.1(?![.\d])", re.I),
+}
+_RETIRED = re.compile(r"(?<![a-z0-9])r1(?![a-z0-9])|(?:루미|lumi)[ -]*1\.0(?![.\d])", re.I)
+
+
+def mentions_other_engine(text, engine):
+    return bool(_RETIRED.search(text) or any(
+        pattern.search(text) for name, pattern in _ENGINE_MENTIONS.items() if name != engine
+    ))
+
+
 def list_models(*, include_experimental: bool = False) -> list[ModelInfo]:
-    """판정 권한이 있는 모델(R1·R2·DL). 실험 모델은 include_experimental=True일 때만."""
+    """판정 권한이 있는 모델(규칙 기반·딥러닝 기반). 실험 모델은 include_experimental=True일 때만."""
     return [model for model in MODELS.values() if include_experimental or model.decision_authority]
 
 
