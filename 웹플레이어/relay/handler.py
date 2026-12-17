@@ -78,7 +78,7 @@ def settle(uid,units):
                  'ExpressionAttributeValues':{':actual':n(units),':held':n(RESERVE)}}}
     ])
 
-END=int(dt.datetime.fromisoformat("2026-12-23T00:00:00+09:00").timestamp())
+END=int(dt.datetime.fromisoformat("2027-02-01T00:00:00+09:00").timestamp())
 
 MODEL='gpt-4.1-mini-2025-04-14'
 # 1 unit = $0.40 / 1,000,000. Count cached input at the higher, uncached rate.
