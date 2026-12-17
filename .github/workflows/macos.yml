@@ -30,6 +30,10 @@ jobs:
         with:
           version: "0.13.17"
           enable-cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
       - name: Prepare runtime
         run: bash 웹플레이어/desktop/mac/runtime.sh
       - name: Assemble, sign and verify

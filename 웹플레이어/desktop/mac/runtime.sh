@@ -17,12 +17,12 @@ install_packages common numpy==1.26.4 av==16.1.0 opencv-python-headless==4.11.0.
   onnxruntime==1.22.0 'tokenizers>=0.21,<1' pyyaml cryptography certifi truststore python-dotenv
 cpu=arm64
 if [ "$ARCH" = x86_64 ]; then cpu=x64; fi
-for name in ffmpeg ffprobe node; do
-  case "$name" in
-    node) module="node-darwin-$cpu@22"; binary=bin/node ;;
-    *) module="@$name-installer/darwin-$cpu"; binary=$name ;;
-  esac
-  archive=$(npm pack "$module" --ignore-scripts --silent)
+cp "$(command -v node)" "$R/bin/node"
+lipo "$R/bin/node" -verify_arch "$ARCH"
+for name in ffmpeg ffprobe; do
+  module="@$name-installer/darwin-$cpu"
+  binary=$name
+  archive=$(npm pack "$module" --ignore-scripts --loglevel=error)
   tar -xOf "$archive" "package/$binary" > "$R/bin/$name"
   chmod +x "$R/bin/$name"
   lipo "$R/bin/$name" -verify_arch "$ARCH"
