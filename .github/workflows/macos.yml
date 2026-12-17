@@ -1,0 +1,44 @@
+name: LUMI macOS
+on:
+  push:
+    branches: [macos-portable-2026-12-17]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-portable-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, arch: arm64}
+          - {os: macos-15-intel, arch: x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      ARCH: ${{ matrix.arch }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.17"
+          enable-cache: false
+      - name: Prepare runtime
+        run: bash 웹플레이어/desktop/mac/runtime.sh
+      - name: Assemble, sign and verify
+        if: hashFiles('웹플레이어/desktop/mac/package.sh') != ''
+        run: bash 웹플레이어/desktop/mac/package.sh
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('LUMI-macOS-*.zip') != ''
+        with:
+          name: LUMI-macOS-${{ matrix.arch }}
+          path: LUMI-macOS-*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
