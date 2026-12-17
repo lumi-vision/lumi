@@ -48,7 +48,7 @@
 
 [플레이어](웹플레이어/resources/apps/web_player/backend/pipeline_adapter.py)는 원본 검사 결과를 [MCP 서버](웹플레이어/resources/apps/mcp_server/main.py)에 보내 장면 설명을 미리 준비합니다. 건너뛰기 전에는 위험 유형과 남은 시간을 알리고, 이동한 뒤에 준비된 [설명 자막](웹플레이어/resources/core/explanation/subtitles.py)을 표시합니다.
 
-[챗봇](웹플레이어/resources/apps/web_player/backend/hazard_chat.py)은 질문이 어느 영상과 모델, 구간에 관한 것인지 확인합니다. 판정 이유는 [검출 출처](웹플레이어/resources/core/explanation/decision.py)에 따라 구분하며, [지식 그래프](웹플레이어/resources/knowledge/graph/)와 [논문 검색](웹플레이어/resources/knowledge/rag/pdf_rag.py)에서 관련 근거를 찾습니다. 분석 모델이 정해지지 않았다면 먼저 선택을 요청합니다. 문헌을 인용한 답변에서는 제목과 쪽수를 확인할 수 있습니다.
+[챗봇](웹플레이어/resources/apps/web_player/backend/hazard_chat.py)은 질문이 어느 영상과 모델, 구간에 관한 것인지 확인합니다. 판정 이유는 [검출 출처](웹플레이어/resources/core/explanation/decision.py)에 따라 구분하며, [지식 그래프](웹플레이어/resources/knowledge/graph/)와 [논문 검색](웹플레이어/resources/knowledge/rag/pdf_rag.py)에서 관련 근거를 찾습니다. 논문 검색은 AWS 지식 서버에서만 처리하며 Windows와 Mac 앱에는 검색 DB를 포함하지 않습니다. 분석 모델이 정해지지 않았다면 먼저 선택을 요청합니다. 문헌을 인용한 답변에서는 제목과 쪽수를 확인할 수 있습니다.
 
 ## 운영체제별 실행 코드
 

@@ -7,6 +7,10 @@ R="$app/Contents/Resources"
 cp -R "$src/resources" "$src/models" "$R/"
 cp "$src/relay/public.json" "$R/resources/relay.json"
 cp "$mac/launch.py" "$R/"
+if find "$R" \( -name evidence.sqlite3 -o -name pdf_rag \) -print -quit | grep -q .; then
+    echo "Unexpected paper index in app bundle" >&2
+    exit 1
+fi
 mkdir -p "$app/Contents/MacOS"
 cp "$mac/Info.plist" "$app/Contents/"
 plutil -lint "$app/Contents/Info.plist"
@@ -30,6 +34,7 @@ for p in map(Path,sys.argv[2:]):
 ' "$R" {} +
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
+PYTHONPATH="$R/web:$R/common:$R/resources:$R" "$R/python/bin/python3.12" -B -s "$src/tools/check_player.py"
 archive="$PWD/LUMI-macOS-$ARCH.zip"
 ditto -c -k --norsrc --keepParent "$app" "$archive"
 shasum -a 256 "$archive"
