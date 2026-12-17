@@ -6,7 +6,7 @@
 
 ```text
 LUMI/
-├── desktop/                 Windows 실행 창과 로컬 서버
+├── desktop/                 Windows·macOS 실행기와 로컬 서버
 ├── models/                  영상 분석과 보정
 │   ├── R2/                  규칙 기반 탐지 모델 · 주파수 분석과 적응형 감광
 │   └── DL/                  딥러닝 기반 탐지 모델 · RegNet 기반 공간 패턴 탐지
