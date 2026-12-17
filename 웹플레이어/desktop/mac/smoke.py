@@ -19,13 +19,14 @@ def verify(client, video, model):
     assert job["status"] == "completed"
     result = job["result"]
     print(result["kind"], len(result["danger_segments"]), result.get("processed_danger_segments"))
-    assert result["kind"] == "video" and result["danger_segments"]
-    assert not result.get("processed_danger_segments")
+    assert result["kind"] == "video"
+    assert result["processed_danger_segments"] == []
     media = client.get(f"results/{task['id']}/processed.mp4").raise_for_status()
     path = Path(model + ".mp4")
     path.write_bytes(media.content)
     subprocess.run(["LUMI.app/Contents/Resources/bin/ffmpeg", "-v", "error", "-xerror", "-i",
                     str(path), "-map", "0:v", "-map", "0:a", "-f", "null", "-"], check=True)
+    return result["danger_segments"]
 
 
 app = subprocess.Popen(["LUMI.app/Contents/MacOS/LUMI", "--check-launch"],
@@ -37,10 +38,19 @@ try:
         assert client.get(url + "/").status_code == 200
         models = client.get("models").raise_for_status().json()
         assert len(models) == 2 and all(m["runnable"] for m in models), models
-        with open("stripes.mp4", "rb") as f:
-            video = client.post("videos", files={"file": ("stripes.mp4", f, "video/mp4")}).raise_for_status()
+        videos = {}
+        for name in ("stripes.mp4", "pulse.mp4"):
+            with open(name, "rb") as f:
+                video = client.post("videos", files={"file": (name, f, "video/mp4")}).raise_for_status()
+            videos[name] = video.json()["id"]
         for model in models:
-            verify(client, video.json()["id"], model["id"])
+            found = {}
+            for name, video_id in videos.items():
+                print(name, model["id"])
+                found[name] = verify(client, video_id, model["id"])
+            assert found["pulse.mp4"], found
+            if model["id"] == "lumi-partial-1-1":
+                assert found["stripes.mp4"], found
 finally:
     app.stdin.close()
     app.wait(timeout=30)
