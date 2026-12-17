@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from apps.web_player.backend.contracts import B2_ENGINE_NAMES, B2_HAZARD_TYPES, B2_MODELS, HAZARD_TYPES, PIPELINE_MODELS, DangerSegment
 from apps.web_player.backend.hazard_display import display_types, grouped_types, user_text
 from shared.korean import josa
-from core.engine.catalog import mentions_other_engine
+from core.engine.catalog import R2_ID, mentions_other_engine
 from apps.web_player.backend.pipeline_adapter import NoResponse, PipelineError, leaves, unreachable
 
 QUESTION_MAX = 600       # the root keeps the same limit
@@ -344,12 +344,39 @@ def matches_plan(reply, plan):
                                              for item in engines)
 
 
-def concise_answer(text, question):
+# The UI groups both pattern types under one name. Keep their distinct R2 area
+# conditions together even when the evidence list is shortened to three rules.
+PATTERN_AREA = re.compile(r"(?:무늬|공간\s*패턴)\s*면적\s*(?:25|40)\s*%\s*초과")
+
+
+def pattern_area_note(plan, text, question):
+    if plan.model_id != R2_ID or plan.scope not in ("type", "segment"):
+        return ""
+    risk = plan.segment.risk if plan.scope == "segment" and plan.segment else None
+    query = compact(question)
+    # A measured segment may contain observations only, with no criterion list.
+    comparison = "25%" in query and "40%" in query
+    criteria = comparison or re.search(r"기준|조건|임계|면적|몇%|몇퍼센트", query)
+    scene_why = re.search(r"왜|이유|원인", query) and not re.search(r"논문|문헌|출처|PDF", query, re.I)
+    pattern = risk in ("정적 공간 패턴", "동적 공간 패턴")
+    requested = (pattern and (scene_why or criteria)) or ("공간패턴" in query and criteria)
+    if not PATTERN_AREA.search(text) and not (requested and "공간패턴" in compact(text)):
+        return ""
+    moving = "움직이는 무늬는 화면의 25% 초과"
+    still = "정지한 무늬는 화면의 40% 초과"
+    if pattern:
+        applied, other = (moving, still) if risk == "동적 공간 패턴" else (still, moving)
+        return f"이 구간에 적용한 기준 · {applied}\n비교 기준 · {other}"
+    return f"공간 패턴의 면적 기준은 무늬의 움직임에 따라 달라요. {moving}, {still}예요."
+
+
+
+def concise_answer(text, question, limit=600):
     """Keep the full record expandable. Never cut a condition, unit or evidence reference in half."""
     criteria = bool(re.search(r"기준|조건|임계|문턱|수치", question))
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     rules = [line for line in lines if line.startswith("- ")]
-    if len(text) <= 600 and not (criteria and len(rules) > 3):
+    if len(text) <= limit and not (criteria and len(rules) > 3):
         return text
     note = "나머지 기준은 더 물어보시거나 전체 답변에서 확인해 주세요." if criteria else "전체 답변에서 자세한 내용을 확인해 주세요."
     summary = []
@@ -365,7 +392,7 @@ def concise_answer(text, question):
             if count >= 3:
                 break
             count += 1
-        if len("\n".join([*summary, line, note])) > 600:
+        if len("\n".join([*summary, line, note])) > limit:
             break
         summary.append(line)
     while summary and (summary[-1].endswith(("]", ":")) or " 구현 기준 (" in summary[-1] and " · " not in summary[-1]):
@@ -382,7 +409,17 @@ def chat_response(reply, plan):
                    for item in clean_items(reply.get("unavailable"))]
     # Shown text uses the shown hazard names (교집합 -> 휘도 플래시 + 빠른 장면 전환); the segment id stays.
     full = user_text(reply["text"].strip(), model_id)
-    short = concise_answer(full, plan.arguments.get("question", ""))
+    question = plan.arguments.get("question", "")
+    note = pattern_area_note(plan, full, question) if reply.get("mode") in ("generated", "retrieved", "recorded") else ""
+    if note:
+        # Keep units, citations and the detailed rule intact in the expanded answer.
+        full = full.replace("- 무늬가 차지하는 면적: 무늬 면적 40%", "- 정지한 무늬가 차지하는 면적: 무늬 면적 40%")
+        body = "\n".join(line for line in full.splitlines()
+                         if not (line.lstrip().startswith("- ") and PATTERN_AREA.search(line)))
+        short = (note + "\n" + concise_answer(body, question, 599 - len(note))).strip()
+        full = note + "\n" + full
+    else:
+        short = concise_answer(full, question)
     return {
         "text": short,
         **({"full_text": full} if full != short else {}),

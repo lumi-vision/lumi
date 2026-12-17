@@ -236,6 +236,45 @@ def skip_caption(status, scene="", reason="", low_info=False):
 SKIP_SCENE_LIMIT = 80
 
 
+def _scene_terms(line):
+    """Normalize only for comparison. Display an intact original sentence."""
+    text = re.sub(r"(검은색|검정색?|검은)(과|와)?\s*(흰색|하얀색|흰)", "흑백", line)
+    text = re.sub(r"춤을\s*추", "춤추", text.replace("패턴", "무늬"))
+    text = re.sub(r"춤을\s*춤\b|춤춘다\b", "춤추는", text)
+    terms, actions = set(), set()
+    for word in re.findall(r"\w+", text.casefold()):
+        verb = re.fullmatch(r"(.+?)(?:한다|하는|하고|하며|함|되어|된다|되는|되고|되며|됨|는다|는|며|고|다|짐)", word)
+        if verb and len(verb[1]) >= 2:
+            actions.add(verb[1])
+            terms.add(verb[1])
+            continue
+        term = re.sub(r"(?<=.)(?:에서|으로|에게|에는|은|는|이|가|을|를|에|의|과|와|도)$", "", word)
+        if term not in {"여러", "있", "가운데", "위", "대조", "장면", "강한", "강렬한"}:
+            terms.add(term)
+    return terms, actions
+
+
+def _same_scene(first, second):
+    if first == second:
+        return True
+    left, a = _scene_terms(first)
+    right, b = _scene_terms(second)
+    if left and left == right and a == b:
+        return True
+    # Do not merge on shared scenery alone, or when directions or negation change.
+    if not (a & b) or any(re.match(r"^(?:안$|못$|왼쪽|오른쪽|위로|아래로|않|없|멈)", t) for t in left ^ right):
+        return False
+    shared = len(left & right)
+    return shared >= 4 and shared >= 0.8 * min(len(left), len(right))
+
+
+def skip_reason(risks, reasons):
+    if set(risks) == {"정적 공간 패턴", "동적 공간 패턴"}:
+        return "화면에 반복 무늬가 넓게 나타나고 움직이기도 해서 건너뛰었어요."
+    unique = list(dict.fromkeys(reasons))
+    return " ".join(unique) if len(unique) <= 2 else ""
+
+
 def skip_scene(lines):
     """Keep complete descriptions in playback order, including for older saved jobs."""
     selected = []
@@ -246,7 +285,7 @@ def skip_scene(lines):
             ends = re.finditer(r"""[.!?。！？]+["'”’」』)]*(?=\s|$)""", line)
             stop = max((m.end() for m in ends if m.end() <= SKIP_SCENE_LIMIT), default=0)
             line = line[:stop]
-        if not line or line in selected:
+        if not line or any(_same_scene(previous, line) for previous in selected):
             continue
         if len(" / ".join([*selected, line])) > SKIP_SCENE_LIMIT:
             continue
@@ -539,8 +578,8 @@ class PipelineLink:
         scene = skip_scene(item["scene"] for item in (informed or explained[:1]))
         if not scene:
             return skip_caption("unavailable")
-        reasons = list(dict.fromkeys(item["reason"] for item in explained))
-        return skip_caption("ready", scene, " ".join(reasons) if len(reasons) <= 2 else "", not informed)
+        reason = skip_reason((segment.risk for segment in segments), (item["reason"] for item in explained))
+        return skip_caption("ready", scene, reason, not informed)
 
     def shared(self, job_id, pipeline_job_id):
         """Pipeline jobs are cached by content, so two web jobs can follow the same one."""
