@@ -43,7 +43,7 @@ mv "$R/resources/relay.json" "$RUNNER_TEMP/test-relay.json"
 export HOME="$testdir/profile"
 mkdir -p "$HOME"
 trap 'tail -n 50 "$HOME/Library/Application Support/LUMI/"*.log || true' ERR
-"$R/bin/ffmpeg" -loglevel error -f lavfi -i "color=white:s=640x360:r=24:d=2,drawgrid=w=32:h=ih:t=16:c=black" \
+"$R/bin/ffmpeg" -loglevel error -f lavfi -i "nullsrc=s=480x270:r=24:d=2,geq=lum='if(lt(mod(X,20),10),220,30)':cb=128:cr=128" \
     -f lavfi -i "sine=frequency=440:duration=2" -pix_fmt yuv420p -c:v libx264 -c:a aac stripes.mp4
 "$R/bin/ffmpeg" -loglevel error -f lavfi -i "color=0x303030:s=480x270:r=24:d=2,drawbox=w=300:h=270:t=fill:color=white:enable='lt(mod(n,6),3)'" \
     -f lavfi -i "sine=frequency=440:duration=2" -pix_fmt yuv420p -c:v libx264 -c:a aac pulse.mp4

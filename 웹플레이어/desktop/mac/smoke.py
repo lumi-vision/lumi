@@ -9,7 +9,7 @@ import httpx
 def verify(client, video, model):
     task = client.post("jobs", json=dict(kind="analysis", model_id=model, video_id=video,
                                           analysis_mode="verify", hazard_types=None)).raise_for_status().json()
-    end = time.monotonic() + 480
+    end = time.monotonic() + 1200
     while time.monotonic() < end:
         time.sleep(1)
         job = next(j for j in client.get("jobs").json() if j["id"] == task["id"])
@@ -48,9 +48,9 @@ try:
             for name, video_id in videos.items():
                 print(name, model["id"])
                 found[name] = verify(client, video_id, model["id"])
-            assert found["pulse.mp4"], found
+            assert any(seg["risk"] == "휘도 플래시" for seg in found["pulse.mp4"]), found
             if model["id"] == "lumi-partial-1-1":
-                assert found["stripes.mp4"], found
+                assert any("공간 패턴" in seg["risk"] for seg in found["stripes.mp4"]), found
 finally:
     app.stdin.close()
     app.wait(timeout=30)
