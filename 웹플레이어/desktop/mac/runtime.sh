@@ -25,7 +25,7 @@ for name in ffmpeg ffprobe node; do
   archive=$(npm pack "$module" --ignore-scripts --silent)
   tar -xOf "$archive" "package/$binary" > "$R/bin/$name"
   chmod +x "$R/bin/$name"
-  lipo -verify_arch "$ARCH" "$R/bin/$name"
+  lipo "$R/bin/$name" -verify_arch "$ARCH"
   codesign --force --sign - --timestamp=none "$R/bin/$name"
 done
 "$R/bin/ffmpeg" -version

@@ -2,6 +2,7 @@ name: LUMI macOS
 on:
   push:
     branches: [macos-portable-2026-12-17]
+    paths-ignore: ['**/*.md']
   workflow_dispatch:
 permissions:
   contents: read
