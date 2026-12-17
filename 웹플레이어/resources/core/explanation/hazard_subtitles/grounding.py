@@ -101,8 +101,10 @@ async def type_explanation(topic, lines):
 
 
 def pdf_issues(answer, pdf, directory):
-    if pdf is None:
-        reason = ("PDF 색인이 없습니다." if directory is None or not (directory / "evidence.sqlite3").is_file()
+    if pdf is None and directory is None:
+        reason = "이 답변에는 서버의 논문 검색 결과를 사용하지 못했습니다."
+    elif pdf is None:
+        reason = ("PDF 색인이 없습니다." if not (directory / "evidence.sqlite3").is_file()
                   else "PDF 색인 또는 임베딩을 사용할 수 없습니다.")
     elif pdf.get("status") == "index_missing":
         reason = "PDF 색인이 없습니다."

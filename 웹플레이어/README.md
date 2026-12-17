@@ -31,7 +31,7 @@ LUMI/
 
 - 웹플레이어와 딥러닝 기반 탐지 모델의 기반 코드는 [lumi](https://github.com/lumi-vision/lumi/tree/260f170d66b916633f1df1e352bdd1b66d8964f6/웹플레이어), 이전 웹플레이어는 [lumi-lab-kim-gwanuk](https://github.com/lumi-vision/lumi-lab-kim-gwanuk/tree/d7b1e8783e96f77acc97c384ec9035110a48a298/웹플레이어)에서 가져왔습니다.
 - 공통 검출 코드는 [lumi-lab-rockrovks](https://github.com/lumi-vision/lumi-lab-rockrovks/tree/8f70d413b7cece00bf310158c836dff6dc46359f), 규칙 기반 탐지 모델은 [lumi-lab-hamsungdo](https://github.com/lumi-vision/lumi-lab-hamsungdo/tree/885b3ea/core/engine/runner/lumi11)를 기반으로 합니다.
-- [연구 근거](resources/knowledge/sources/hazard_research.json)와 [논문별 원문 위치](resources/knowledge/sources/pdf_evidence.json)를 기록했습니다. 논문 원문과 검색 색인은 이 저장소에 포함하지 않습니다. 원문 재배포 조건은 문서별로 확인이 필요합니다.
+- [연구 근거](resources/knowledge/sources/hazard_research.json)와 [논문별 원문 위치](resources/knowledge/sources/pdf_evidence.json)를 기록했습니다. 논문 검색은 AWS 지식 서버에서 처리합니다. 저장소와 실행 파일에는 논문 원문이나 검색 색인을 포함하지 않습니다. 원문 재배포 조건은 문서별로 확인이 필요합니다.
 - Windows x64 기준으로 CPython 3.13.18, WebView2 SDK 1.0.4370.26, Node.js 22.18.0, FFmpeg·FFprobe 9.0.2 Essentials, Visual C++ 런타임 14.51.36231을 사용했습니다.
 
 </details>

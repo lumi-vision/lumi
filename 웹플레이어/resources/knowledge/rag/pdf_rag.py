@@ -18,7 +18,16 @@ MODEL_REV = "761b726dd34fb83930e26aab4e9ac3899aa1fa78"
 INDEX_VERSION = "pdf-e5-v2:" + MODEL_REV
 
 
+def on_knowledge_server():
+    # Old app installs can still contain a full index. Never open it in the player.
+    return os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "").startswith("lumi-knowledge-") and bool(
+        os.environ.get("AWS_LAMBDA_RUNTIME_API")
+    )
+
+
 def index_directory(service_directory):
+    if not on_knowledge_server():
+        return None
     configured = os.getenv("LUMI_PDF_RAG_DIR")
     return Path(configured).expanduser().resolve() if configured else service_directory / "pdf_rag"
 
@@ -63,6 +72,8 @@ _model_lock = Lock()
 
 
 def read_index(path):
+    if not on_knowledge_server():
+        return None
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
             conn.row_factory = sqlite3.Row
@@ -88,6 +99,8 @@ def encode_query(path, question):
 
 def retrieve(directory, question, labels, graph=None, *, card_id=None, exclude_ids=(),
              document_id=None, check_passages=False):
+    if directory is None or not on_knowledge_server():
+        return None
     path = Path(directory) / "evidence.sqlite3"
     if not path.is_file():
         return None
@@ -174,6 +187,8 @@ def retrieve(directory, question, labels, graph=None, *, card_id=None, exclude_i
 
 def retrieve_feature_passages(directory, question, evidence, *, limit=3):
     """Search only passages cited by claims of the selected risk reasons."""
+    if directory is None or not on_knowledge_server():
+        return {"status": "index_unavailable", "hits": [], "missing": []}
     candidates = {}
     for item in evidence:
         reason = item["reason"]

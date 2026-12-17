@@ -15,6 +15,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import time
 from urllib.parse import urlsplit
@@ -232,9 +233,27 @@ def skip_caption(status, scene="", reason="", low_info=False):
     return {"status": status, "scene": scene, "reason": reason, "low_info": low_info}
 
 
-def join_lines(lines, limit, separator):
-    unique = list(dict.fromkeys(lines))
-    return separator.join(unique[:limit]) + (" 외" if len(unique) > limit else "")
+SKIP_SCENE_LIMIT = 80
+
+
+def skip_scene(lines):
+    """Keep complete descriptions in playback order, including for older saved jobs."""
+    selected = []
+    for line in dict.fromkeys(text.strip() for text in lines):
+        if not line:
+            continue
+        if len(line) > SKIP_SCENE_LIMIT:
+            ends = re.finditer(r"""[.!?。！？]+["'”’」』)]*(?=\s|$)""", line)
+            stop = max((m.end() for m in ends if m.end() <= SKIP_SCENE_LIMIT), default=0)
+            line = line[:stop]
+        if not line or line in selected:
+            continue
+        if len(" / ".join([*selected, line])) > SKIP_SCENE_LIMIT:
+            continue
+        selected.append(line)
+        if len(selected) == 2:
+            break
+    return " / ".join(selected)
 
 
 def leaves(error):
@@ -517,7 +536,9 @@ class PipelineLink:
         # Describe the scene from a segment with enough information; only when every segment lacks it, show the
         # pipeline's low-information line (spec 04, 08 §1).
         informed = [item for item in explained if not item["low_info"]]
-        scene = join_lines([item["scene"] for item in informed], 2, " / ") if informed else explained[0]["scene"]
+        scene = skip_scene(item["scene"] for item in (informed or explained[:1]))
+        if not scene:
+            return skip_caption("unavailable")
         reasons = list(dict.fromkeys(item["reason"] for item in explained))
         return skip_caption("ready", scene, " ".join(reasons) if len(reasons) <= 2 else "", not informed)
 

@@ -3,7 +3,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import socket
 import subprocess
@@ -29,12 +28,6 @@ def start():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     owner = os.getppid()
-    index = HOME / "data/hazard_subtitles/pdf_rag"
-    if not index.exists():
-        index.parent.mkdir(parents=True, exist_ok=True)
-        temp = index.with_suffix(".new")
-        shutil.copytree(ROOT / "pdf_rag", temp, dirs_exist_ok=True)
-        temp.rename(index)
     with socket.socket() as a, socket.socket() as b:
         a.bind((HOST, 0))
         b.bind((HOST, 0))

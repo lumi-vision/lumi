@@ -36,7 +36,3 @@ done
 install_packages web 'mcp==1.30.0' 'httpx==0.28.1' fastapi python-multipart uvicorn websockets \
   'yt-dlp[default]' 'faster-whisper==1.2.1' 'ctranslate2==4.6.0' av==16.1.0 numpy==1.26.4 onnxruntime==1.22.0
 install_packages mcp 'mcp==2.3.0' 'httpx==0.29.0' langchain-core neo4j networkx uvicorn psutil
-curl -fsSL --retry 3 -o "$RUNNER_TEMP/LUMI.zip" https://github.com/lumi-vision/lumi/releases/download/v2026.12.16.2/LUMI.zip
-echo "ecdcd5ab3337adc5360f5389f35b1f47ff4ae9eb38caf31144c0a223ab6c30f8  $RUNNER_TEMP/LUMI.zip" | shasum -a 256 -c -
-unzip -q "$RUNNER_TEMP/LUMI.zip" 'LUMI/data/hazard_subtitles/pdf_rag/*' -d "$RUNNER_TEMP"
-mv "$RUNNER_TEMP/LUMI/data/hazard_subtitles/pdf_rag" "$R/pdf_rag"

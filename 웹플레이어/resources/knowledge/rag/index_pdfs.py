@@ -141,8 +141,7 @@ def build(directory, supplied):
 
 
 # PDF 원문은 라이선스 때문에 git에 없다. 팀에서 색인 폴더(papers 포함)를 받은 컴퓨터에서만 색인한다.
-SKIP_NOTICE = ("PDF 근거 색인은 선택 단계입니다. 팀에서 data/hazard_subtitles/pdf_rag 폴더를 받은 경우에만 실행하세요"
-               "(없으면 건너뛰기, 챗봇은 근거 카드로만 답함).")
+SKIP_NOTICE = "등록된 논문 PDF가 없습니다."
 
 
 def has_papers(directory, supplied):
@@ -156,6 +155,8 @@ def main(argv=None):
     parser.add_argument("--pdf", action="append", type=Path, default=[], help="추가할 등록 논문 PDF (반복 가능)")
     args = parser.parse_args(argv)
     directory = args.directory or index_directory(Settings.from_env().data_dir / "hazard_subtitles")
+    if directory is None:
+        parser.error("서버 색인 생성 작업에는 --directory가 필요합니다.")
     if not has_papers(directory, args.pdf):   # papers 폴더가 없거나 비었으면 오류 대신 안내만(내려받기도 하지 않음)
         print(SKIP_NOTICE)
         return 0
