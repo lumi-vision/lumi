@@ -3,10 +3,15 @@
 웹 환경(apps/web_player/.venv), 루트 환경(lumi-venv), 엔진 환경(lumi-engine-venv) 어디서 불러와도 되도록
 다른 패키지를 import하지 않는다. 상대 경로 설정값은 실행 위치(cwd)가 아니라 저장소 루트를 기준으로 푼다.
 """
+import os
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# A macOS application bundle is read-only. Keep user data outside its signed resources.
 APP_ROOT = REPO_ROOT.parent
+if sys.platform == "darwin" and os.environ.get("LUMI_MAC_HOME"):
+    APP_ROOT = Path(os.environ["LUMI_MAC_HOME"]).resolve()
 
 CONFIG_DIR = REPO_ROOT / "config"
 KNOWLEDGE_SOURCES_DIR = REPO_ROOT / "knowledge" / "sources"

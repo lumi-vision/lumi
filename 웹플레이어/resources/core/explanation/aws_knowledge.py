@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 import time
 
-from shared.paths import REPO_ROOT
+from shared.paths import APP_ROOT, REPO_ROOT
 from .contracts import SegmentRecord, SkipSubtitle
 from .store import _record_json
 from .hazard_subtitles.openai_client import OpenAIError, relay_config, relay_post
@@ -18,7 +18,7 @@ _retry_at = 0.0
 
 def configured(pipeline):
     # Only the configured player's own store participates. Never export test or custom stores.
-    root = REPO_ROOT.parent if REPO_ROOT.name == "resources" else REPO_ROOT
+    root = APP_ROOT if REPO_ROOT.name == "resources" else REPO_ROOT
     folder = getattr(getattr(pipeline, "settings", None), "data_dir", None)
     return SETTINGS.is_file() and folder is not None and Path(folder).resolve() == (root / "data").resolve()
 

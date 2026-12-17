@@ -13,15 +13,24 @@ install_packages() {
   uv pip install --only-binary=:all: --python "$py" --target "$R/$folder" "$@"
 }
 install_packages common numpy==1.26.4 av==16.1.0 opencv-python-headless==4.11.0.86 \
-  pandas==2.2.3 torch==2.2.2 torchvision==0.17.2 pillow imageio-ffmpeg ffmpeg-binaries==1.1.0 \
+  pandas==2.2.3 torch==2.2.2 torchvision==0.17.2 pillow imageio-ffmpeg \
   onnxruntime==1.22.0 'tokenizers>=0.21,<1' pyyaml cryptography certifi truststore python-dotenv
-for name in ffmpeg ffprobe; do
-  path=$(find "$R/common" -type f -name "$name" | sed -n '1p')
-  test -n "$path"
-  mv "$path" "$R/bin/$name"
+cpu=arm64
+if [ "$ARCH" = x86_64 ]; then cpu=x64; fi
+for name in ffmpeg ffprobe node; do
+  case "$name" in
+    node) module="node-darwin-$cpu@22"; binary=bin/node ;;
+    *) module="@$name-installer/darwin-$cpu"; binary=$name ;;
+  esac
+  archive=$(npm pack "$module" --ignore-scripts --silent)
+  tar -xOf "$archive" "package/$binary" > "$R/bin/$name"
   chmod +x "$R/bin/$name"
-  "$R/bin/$name" -version | sed -n '1p'
+  lipo -verify_arch "$ARCH" "$R/bin/$name"
+  codesign --force --sign - --timestamp=none "$R/bin/$name"
 done
+"$R/bin/ffmpeg" -version
+"$R/bin/ffprobe" -version
+"$R/bin/node" --version
 install_packages web 'mcp==1.30.0' 'httpx==0.28.1' fastapi python-multipart uvicorn websockets \
   'yt-dlp[default]' 'faster-whisper==1.2.1' 'ctranslate2==4.6.0' av==16.1.0 numpy==1.26.4 onnxruntime==1.22.0
 install_packages mcp 'mcp==2.3.0' 'httpx==0.29.0' langchain-core neo4j networkx uvicorn psutil
