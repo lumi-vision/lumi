@@ -5,7 +5,9 @@ R="$PWD/LUMI.app/Contents/Resources"
 mkdir -p "$R/bin"
 export UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/lumi-python"
 uv python install 3.12
-cp -Rp "$(uv python find --managed-python 3.12 | sed 's|/bin/python[^/]*$||')" "$R/python"
+runtime=$(uv python find --managed-python 3.12 | sed 's|/bin/python[^/]*$||')
+cp -Rp "$(cd "$runtime" && pwd -P)" "$R/python"
+test ! -L "$R/python"
 py="$R/python/bin/python3.12"
 "$py" -I -c 'import sys; print(sys.version,sys.prefix)'
 install_packages() {
