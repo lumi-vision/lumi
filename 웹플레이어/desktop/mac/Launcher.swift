@@ -8,7 +8,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let app = NSMenu()
-        menu.addItem(NSMenuItem()).submenu = app
+        let rootItem = NSMenuItem()
+        menu.addItem(rootItem)
+        rootItem.submenu = app
         let item = app.addItem(withTitle: "플레이어 열기", action: #selector(showPlayer), keyEquivalent: "o")
         item.target = self
         app.addItem(withTitle: "LUMI 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

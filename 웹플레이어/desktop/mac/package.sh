@@ -19,6 +19,8 @@ for size in 16 32 128 256 512; do
     sips -z "$((size*2))" "$((size*2))" "$R/resources/apps/web_player/web/touch-icon.png" --out "$base@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$R/LUMI.icns"
+PYTHONPATH="$R/web:$R/common:$R/resources:$R" "$R/python/bin/python3.12" -s -c 'import cv2, numpy, torch, torchvision, av, onnxruntime, httpx, fastapi; print(torch.__version__)'
+PYTHONPATH="$R/mcp:$R/common:$R/resources:$R" "$R/python/bin/python3.12" -s -c 'import mcp, neo4j, langchain_core'
 find "$R" -type l -exec "$R/python/bin/python3.12" -I -c '
 import os,sys
 from pathlib import Path
