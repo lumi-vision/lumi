@@ -1,98 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1118" viewBox="0 0 900 1118" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="935" viewBox="0 0 900 935" role="img" aria-labelledby="title desc">
   <title id="title">LUMI 파일 분석과 보정 아키텍처</title>
   <desc id="desc">원본 검사 결과에서 보정과 장면 설명이 분기한다. 보정 파일은 재검사하고, 설명은 판정 출처에 따라 장면 기록과 연구 근거를 조합한다.</desc>
   <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#62686f"/></marker></defs>
-  <rect width="900" height="1118" rx="12" fill="#fff"/>
+  <rect width="900" height="935" rx="12" fill="#fff"/>
   <g font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans CJK KR, sans-serif" text-anchor="middle" fill="#181a1d">
     <!-- 탐지와 판정 -->
-    <text x="28" y="36" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">01</text>
-    <text x="61" y="36" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">탐지와 판정</text>
-    <rect x="28" y="54" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="231" y="85" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">규칙 기반 탐지 모델</text>
-    <text x="231" y="108" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">공통 점멸 검사 · 주파수 분석으로 무늬 탐지</text>
-    <rect x="466" y="54" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="669" y="85" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">딥러닝 기반 탐지 모델</text>
-    <text x="669" y="108" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">공통 점멸 검사 · RegNetY로 무늬 탐지</text>
-    <path d="M231 124V139H669V124" fill="none" stroke="#62686f" stroke-width="1.6"/>
-    <path d="M450 139V153" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="154" width="844" height="46" rx="8" fill="#222529" stroke="#222529"/>
-    <text x="450" y="183" font-size="17" font-weight="650" fill="white" text-anchor="middle">원본 검사 결과  ·  검출 구간 DetectedSegment</text>
-    <path d="M231 200V258" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M669 200V250" fill="none" stroke="#62686f" stroke-width="1.6"/>
+    <text x="28" y="30" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">01</text>
+    <text x="61" y="30" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">탐지와 판정</text>
+    <rect x="28" y="45" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="231" y="80" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">규칙 기반 탐지 모델</text>
+    <rect x="466" y="45" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="669" y="80" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">딥러닝 기반 탐지 모델</text>
+    <path d="M231 104V116H669V104" fill="none" stroke="#62686f" stroke-width="1.6"/>
+    <path d="M450 116V128" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="129" width="844" height="38" rx="8" fill="#222529" stroke="#222529"/>
+    <text x="450" y="154" font-size="17" font-weight="650" fill="white" text-anchor="middle">검출 구간  ·  DetectedSegment</text>
+    <path d="M231 167V215" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M669 167V209" fill="none" stroke="#62686f" stroke-width="1.6"/>
     <!-- 파일 보정 -->
-    <text x="28" y="240" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">02</text>
-    <text x="61" y="240" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">파일 보정</text>
+    <text x="28" y="200" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">02</text>
+    <text x="61" y="200" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">파일 보정</text>
     <!-- 장면 근거 수집 -->
-    <text x="466" y="240" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">03</text>
-    <text x="499" y="240" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">장면 근거 수집</text>
-    <rect x="28" y="260" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="231" y="291" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">보정 영역과 강도 결정</text>
-    <text x="231" y="314" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">검출 유형에 따라 밝기·채도·대비 조정</text>
-    <path d="M231 330V356" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="358" width="406" height="70" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
-    <text x="231" y="389" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">영상 인코딩 후 전체 재검사</text>
-    <text x="231" y="412" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">원본과 같은 모델과 검사 항목 적용</text>
-    <path d="M231 428V454" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="456" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="231" y="487" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">통과한 보정본만 재생·비교</text>
-    <text x="231" y="510" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">검출이 남으면 재시도하거나 원본만 제공</text>
-    <rect x="466" y="260" width="193" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="562.5" y="291" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">키프레임 수집</text>
-    <text x="562.5" y="314" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">시각 언어 모델로 관찰</text>
-    <rect x="679" y="260" width="193" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="775.5" y="291" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">독립 정량 측정</text>
-    <text x="775.5" y="314" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">면적·명암 쌍·공간 주파수</text>
-    <path d="M669 250H562V258" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M669 250H775V258" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M562 330V344H775V330" fill="none" stroke="#62686f" stroke-width="1.6"/>
-    <path d="M669 344V356" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="466" y="358" width="406" height="70" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
-    <text x="669" y="389" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">장면 근거 통합과 불확실성 확인</text>
-    <text x="669" y="412" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">정보가 부족하거나 요청이 있으면 근거 보강</text>
-    <path d="M669 428V454" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="466" y="456" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="669" y="487" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">로컬 SQLite</text>
-    <text x="669" y="510" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">구간별 관찰 결과와 측정값 저장</text>
-    <path d="M669 526V562H450V582" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <text x="466" y="200" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">03</text>
+    <text x="499" y="200" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">장면 근거 수집</text>
+    <rect x="28" y="217" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="231" y="252" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">영역별 밝기·채도·대비 보정</text>
+    <path d="M231 276V297" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="299" width="406" height="58" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
+    <text x="231" y="334" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">영상 인코딩 후 전체 재검사</text>
+    <path d="M231 357V379" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="381" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="231" y="416" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">통과한 보정본만 재생·비교</text>
+    <rect x="466" y="217" width="193" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="562.5" y="252" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">키프레임 장면 관찰</text>
+    <rect x="679" y="217" width="193" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="775.5" y="252" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">독립 정량 측정</text>
+    <path d="M669 209H562V215" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M669 209H775V215" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M562 276V287H775V276" fill="none" stroke="#62686f" stroke-width="1.6"/>
+    <path d="M669 287V297" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="466" y="299" width="406" height="58" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
+    <text x="669" y="334" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">장면 근거 통합과 필요 시 추가 측정</text>
+    <path d="M669 357V379" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="466" y="381" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="669" y="416" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">구간별 근거 저장  ·  SQLite</text>
+    <path d="M669 439V469H450V486" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
     <!-- 판정 출처별 설명 -->
-    <text x="28" y="568" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">04</text>
-    <text x="61" y="568" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">판정 출처별 설명</text>
-    <rect x="28" y="584" width="844" height="46" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
-    <text x="450" y="613" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">판정 출처 확인  ·  decision.origin()</text>
-    <path d="M450 630V660" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M450 645H162V660" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M450 645H738V660" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="662" width="268" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="162" y="693" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">규칙 판정  ·  RULE</text>
-    <text x="162" y="716" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">실제 검출 기준과 측정값 추적</text>
-    <rect x="316" y="662" width="268" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="450" y="693" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">학습 판정  ·  LEARNED</text>
-    <text x="450" y="716" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">관찰과 독립 측정으로 설명</text>
-    <rect x="604" y="662" width="268" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="738" y="693" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">출처 미상  ·  UNKNOWN</text>
-    <text x="738" y="716" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">기록된 사실과 일반 연구만 사용</text>
-    <path d="M162 732V748H738V732" fill="none" stroke="#62686f" stroke-width="1.6"/>
-    <path d="M450 732V767" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="769" width="844" height="46" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
-    <text x="450" y="798" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">질문과 확인된 특징에 맞춰 근거 선택</text>
-    <path d="M450 815V831H231V847" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <path d="M450 831H669V847" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="849" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="231" y="880" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">지식 그래프  ·  Neo4j AuraDB</text>
-    <text x="231" y="903" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">검출 규칙과 기준, 특징별 연구 근거</text>
-    <rect x="466" y="849" width="406" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="669" y="880" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">문헌 검색  ·  PDF RAG</text>
-    <text x="669" y="903" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">색인에서 관련 문단과 문헌·쪽수 검색</text>
-    <path d="M231 919V939H669V919" fill="none" stroke="#62686f" stroke-width="1.6"/>
-    <path d="M450 939V963" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <text x="28" y="474" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">04</text>
+    <text x="61" y="474" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">판정 출처별 설명</text>
+    <rect x="28" y="488" width="844" height="38" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
+    <text x="450" y="513" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">판정 출처 구분  ·  decision.origin()</text>
+    <path d="M450 526V551" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M450 539H162V551" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M450 539H738V551" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="553" width="268" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="162" y="588" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">RULE  ·  검출 기준 추적</text>
+    <rect x="316" y="553" width="268" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="450" y="588" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">LEARNED  ·  관찰과 측정</text>
+    <rect x="604" y="553" width="268" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="738" y="588" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">UNKNOWN  ·  기록과 문헌</text>
+    <path d="M162 611V625H738V611" fill="none" stroke="#62686f" stroke-width="1.6"/>
+    <path d="M450 611V640" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="642" width="844" height="38" rx="8" fill="#f3f4f5" stroke="#bcc1c6"/>
+    <text x="450" y="667" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">장면과 질문에 맞는 근거 검색</text>
+    <path d="M450 681V694H231V707" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <path d="M450 694H669V707" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="709" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="231" y="744" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">지식 그래프  ·  Neo4j AuraDB</text>
+    <rect x="466" y="709" width="406" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="669" y="744" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">논문 원문  ·  PDF RAG</text>
+    <path d="M231 767V784H669V767" fill="none" stroke="#62686f" stroke-width="1.6"/>
+    <path d="M450 784V804" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
     <!-- 설명과 응답 -->
-    <text x="28" y="952" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">05</text>
-    <text x="61" y="958" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">설명과 응답</text>
-    <rect x="28" y="965" width="844" height="70" rx="8" fill="#fff" stroke="#bcc1c6"/>
-    <text x="450" y="996" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">저장된 장면 기록과 검색 근거 대조</text>
-    <text x="450" y="1019" font-size="15" font-weight="400" fill="#41464b" text-anchor="middle">출처와 적용 조건을 확인해 기록 기반 또는 언어 모델로 응답 구성</text>
-    <path d="M450 1035V1050" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
-    <rect x="28" y="1052" width="844" height="46" rx="8" fill="#222529" stroke="#222529"/>
-    <text x="450" y="1081" font-size="17" font-weight="650" fill="white" text-anchor="middle">건너뛰기 자막  ·  장면 질문 답변과 출처</text>
+    <text x="28" y="795" font-size="15" font-weight="600" fill="#676b70" text-anchor="start">05</text>
+    <text x="61" y="800" font-size="19" font-weight="700" fill="#181a1d" text-anchor="start">설명과 응답</text>
+    <rect x="28" y="806" width="844" height="58" rx="8" fill="#fff" stroke="#bcc1c6"/>
+    <text x="450" y="841" font-size="17" font-weight="650" fill="#181a1d" text-anchor="middle">장면 기록과 검색 근거 대조</text>
+    <path d="M450 864V877" fill="none" stroke="#62686f" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <rect x="28" y="878" width="844" height="38" rx="8" fill="#222529" stroke="#222529"/>
+    <text x="450" y="904" font-size="17" font-weight="650" fill="white" text-anchor="middle">건너뛰기 자막  ·  장면 질문 답변과 출처</text>
   </g>
 </svg>
