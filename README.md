@@ -15,7 +15,7 @@ ZIP을 모두 풀고 Windows에서는 `LUMI.exe`, macOS 15 이상에서는 `LUMI
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/player.png">
-  <img src="docs/player.gif" alt="루미에서 노을 지는 호수 영상을 재생하는 화면" width="100%">
+  <img src="docs/player.gif" alt="루미에서 해와 초승달이 호수 너머로 차례로 떠올랐다 지는 모습을 재생하는 화면" width="100%">
 </picture>
 
 [보정 예시](#원본과-보정본) · [탐지 모델](#파일-분석과-보정-아키텍처) · [장면 설명](#장면-건너뛰기와-질문) · [코드 안내](#코드-안내)
