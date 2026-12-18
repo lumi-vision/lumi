@@ -1,8 +1,10 @@
 name: LUMI macOS
 on:
   push:
-    branches: [macos-portable-2026-12-17]
-    paths-ignore: ['**/*.md', 'docs/**']
+    branches: [main]
+    paths:
+      - '웹플레이어/**'
+      - '!웹플레이어/**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
