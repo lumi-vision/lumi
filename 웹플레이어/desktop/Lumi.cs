@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.ComponentModel;
 using System.Text;
@@ -29,12 +30,16 @@ static class Program {
         AppDomain.CurrentDomain.AssemblyResolve += (sender,args) => {
             string name = new AssemblyName(args.Name).Name;
             if (name != "Microsoft.Web.WebView2.WinForms" && name != "Microsoft.Web.WebView2.Core") return null;
-            return Assembly.LoadFrom(FileAt(@"runtime\ui\"+name+".dll"));
+            // Only resolve the SDK assemblies compiled into this launcher.
+            using(var stream = typeof(Program).Assembly.GetManifestResourceStream(name+".dll")) {
+                if (stream == null) return null;
+                using (var reader = new BinaryReader(stream))
+                    return Assembly.Load(reader.ReadBytes(checked((int)stream.Length)));
+            }
         };
         try {
             foreach (string required in new [] { @"runtime\web\python.exe", @"runtime\mcp\python.exe",
                  @"runtime\engine\python.exe", @"runtime\ffmpeg\bin\ffmpeg.exe", @"runtime\ffmpeg\bin\ffprobe.exe",
-                 @"runtime\ui\Microsoft.Web.WebView2.Core.dll", @"runtime\ui\Microsoft.Web.WebView2.WinForms.dll",
                  @"runtime\serve.py", @"resources\apps\web_player\web\index.html", @"models\b2_video.py",
                  @"models\DL\pattern_regnet.pt" }) {
                 if (!File.Exists(FileAt(required))) throw new Exception("압축 파일을 모두 풀어 주세요.\n필요한 파일을 찾지 못했습니다.\n"+required);
@@ -98,7 +103,8 @@ sealed class Player : Form {
     readonly ProcessGroup group = new ProcessGroup();
     readonly Stopwatch watch = Stopwatch.StartNew();
     Process service;
-    WebView2 view;
+    Control view;
+    Action<string> navigate;
     bool opened, closing, browser;
     string url;
     bool sharingWindow;
@@ -156,66 +162,77 @@ sealed class Player : Form {
             timer.Start();
         } catch(Exception ex) { Fail("서버를 시작하지 못했습니다.\n"+ex.Message); return; }
         try {
-            CoreWebView2Environment.SetLoaderDllFolderPath(Program.FileAt(@"runtime\ui"));
-            var env=await CoreWebView2Environment.CreateAsync(null,Program.FileAt(@"data\browser"));
-            if (closing) return;
-            view=new WebView2 { Visible=false, Dock=DockStyle.Fill };
-            Controls.Add(view);
-            await view.EnsureCoreWebView2Async(env);
-            if (closing) return;
-            view.CoreWebView2.WebMessageReceived+=(s,args)=>{
-                if (closing || url==null || !args.Source.StartsWith(url,StringComparison.Ordinal)) return;
-                if (args.WebMessageAsJson=="\"lumi.capture.start\"") sharingWindow=true;
-                else if (args.WebMessageAsJson=="\"lumi.capture.end\"") sharingWindow=false;
-                else return;
-                UpdateCaptureRegion();
-            };
-            view.CoreWebView2.NavigationStarting+=(s,args)=>{
-                Uri dest;
-                if (url!=null && Uri.TryCreate(args.Uri,UriKind.Absolute,out dest) && (dest.Scheme=="http" || dest.Scheme=="https") &&
-                    !args.Uri.StartsWith(url,StringComparison.OrdinalIgnoreCase)) {
-                    args.Cancel=true;
-                    Process.Start(new ProcessStartInfo(args.Uri){UseShellExecute=true});
-                }
-            };
-            view.CoreWebView2.ContainsFullScreenElementChanged+=(s,args)=>{
-                bool full=view.CoreWebView2.ContainsFullScreenElement;
-                if (full) {
-                    previousState=WindowState;
-                    previousBounds=WindowState==FormWindowState.Normal ? Bounds : RestoreBounds;
-                    var screen=Screen.FromControl(this);
-                    WindowState=FormWindowState.Normal;
-                    FormBorderStyle=FormBorderStyle.None;
-                    Bounds=screen.Bounds;
-                } else {
-                    FormBorderStyle=FormBorderStyle.Sizable;
-                    if (!previousBounds.IsEmpty) Bounds=previousBounds;
-                    WindowState=previousState;
-                }
-                UpdateCaptureRegion();
-            };
-            view.CoreWebView2.NavigationCompleted+=(s,args)=>{
-                if (closing || view.Visible) return;
-                if(!args.IsSuccess) { External(); return; }
-                message.Visible=false;
-                Padding=Padding.Empty;
-                FormBorderStyle=FormBorderStyle.Sizable;
-                MaximizeBox=true;
-                var a=Screen.FromControl(this).WorkingArea;
-                Size=new Size(Math.Min(1440,(int)(a.Width*.92)),Math.Min(920,(int)(a.Height*.92)));
-                MinimumSize=new Size(Math.Min(740,a.Width),Math.Min(500,a.Height));
-                CenterToScreen();
-                view.Visible=true; view.BringToFront(); view.Focus();
-                File.WriteAllText(Program.State("display"),"window");
-            };
-            browser=true;
+            var setup = PrepareView();
+            if (await Task.WhenAny(setup,Task.Delay(30000)) != setup)
+                throw new TimeoutException("WebView2 시작 시간이 초과됐습니다.");
+            await setup;
         } catch(Exception ex) {
-            if (!closing) {
-                File.WriteAllText(Program.State("view.log"),ex.ToString());
-                browser=true;
-                if (view!=null) { view.Dispose(); view=null; }
+            if (closing) return;
+            try { File.WriteAllText(Program.State("view.log"),ex.ToString()); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            if (view!=null) { view.Dispose(); view=null; }
+            navigate=null;
+        } finally { browser=true; }
+    }
+
+    // Keep WebView2 types out of the server and timer paths. Even a binding
+    // failure during JIT compilation can then fall back to the default browser.
+    async Task PrepareView() {
+        CoreWebView2Environment.SetLoaderDllFolderPath(Program.FileAt(@"runtime\ui"));
+        var env=await CoreWebView2Environment.CreateAsync(null,Program.FileAt(@"data\browser"));
+        if (closing || browser) return;
+        var view=new WebView2 { Visible=false, Dock=DockStyle.Fill };
+        this.view=view;
+        Controls.Add(view);
+        await view.EnsureCoreWebView2Async(env);
+        if (closing || browser) return;
+        view.CoreWebView2.WebMessageReceived+=(s,args)=>{
+            if (closing || url==null || !args.Source.StartsWith(url,StringComparison.Ordinal)) return;
+            if (args.WebMessageAsJson=="\"lumi.capture.start\"") sharingWindow=true;
+            else if (args.WebMessageAsJson=="\"lumi.capture.end\"") sharingWindow=false;
+            else return;
+            UpdateCaptureRegion();
+        };
+        view.CoreWebView2.NavigationStarting+=(s,args)=>{
+            Uri dest;
+            if (url!=null && Uri.TryCreate(args.Uri,UriKind.Absolute,out dest) && (dest.Scheme=="http" || dest.Scheme=="https") &&
+                !args.Uri.StartsWith(url,StringComparison.OrdinalIgnoreCase)) {
+                args.Cancel=true;
+                Process.Start(new ProcessStartInfo(args.Uri){UseShellExecute=true});
             }
-        }
+        };
+        view.CoreWebView2.ContainsFullScreenElementChanged+=(s,args)=>{
+            bool full=view.CoreWebView2.ContainsFullScreenElement;
+            if (full) {
+                previousState=WindowState;
+                previousBounds=WindowState==FormWindowState.Normal ? Bounds : RestoreBounds;
+                var screen=Screen.FromControl(this);
+                WindowState=FormWindowState.Normal;
+                FormBorderStyle=FormBorderStyle.None;
+                Bounds=screen.Bounds;
+            } else {
+                FormBorderStyle=FormBorderStyle.Sizable;
+                if (!previousBounds.IsEmpty) Bounds=previousBounds;
+                WindowState=previousState;
+            }
+            UpdateCaptureRegion();
+        };
+        view.CoreWebView2.NavigationCompleted+=(s,args)=>{
+            if (closing || view.Visible) return;
+            if(!args.IsSuccess) { External(); return; }
+            message.Visible=false;
+            Padding=Padding.Empty;
+            FormBorderStyle=FormBorderStyle.Sizable;
+            MaximizeBox=true;
+            var a=Screen.FromControl(this).WorkingArea;
+            Size=new Size(Math.Min(1440,(int)(a.Width*.92)),Math.Min(920,(int)(a.Height*.92)));
+            MinimumSize=new Size(Math.Min(740,a.Width),Math.Min(500,a.Height));
+            CenterToScreen();
+            view.Visible=true; view.BringToFront(); view.Focus();
+            File.WriteAllText(Program.State("display"),"window");
+        };
+        navigate=view.CoreWebView2.Navigate;
     }
     void External() {
         if(view!=null) view.Visible=false;
@@ -241,7 +258,10 @@ sealed class Player : Form {
             if(!int.TryParse(File.ReadAllText(Program.State("port")),out port) || port<8765 || port>8864) return;
             url="http://127.0.0.1:"+port+"/";
             opened=true;
-            if(view==null) External(); else view.CoreWebView2.Navigate(url);
+            if(navigate==null) { External(); return; }
+            try { navigate(url); }
+            catch (InvalidOperationException) { External(); }
+            catch (COMException) { External(); }
         } catch (IOException) { }
         catch(Exception ex) { Fail("루미를 열 수 없습니다.\n"+ex.Message); }
     }
